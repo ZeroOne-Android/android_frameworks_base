@@ -19,10 +19,13 @@ import static com.android.systemui.Flags.physicalNotificationMovement;
 
 import android.content.Context;
 import android.content.res.Configuration;
+import android.database.ContentObserver;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.drawable.Icon;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.UserHandle;
 import android.provider.Settings;
 import android.util.AttributeSet;
@@ -131,11 +134,43 @@ public class NotificationIconContainer extends ViewGroup {
     private int mThemedTextColorPrimaryInverse;
     private boolean mUseIncreasedIconScale;
     private String mLogTag = "none";
+    // Settings only caches reads for the calling user, so a USER_CURRENT read is a binder call
+    // to system_server. The icon states are applied for every icon on every frame of a shade
+    // expansion, so the setting is read once and kept up to date here.
+    private boolean mColoredIcons;
+    private final ContentObserver mColoredIconsObserver =
+            new ContentObserver(new Handler(Looper.getMainLooper())) {
+                @Override
+                public void onChange(boolean selfChange) {
+                    updateColoredIcons();
+                }
+            };
 
     public NotificationIconContainer(Context context, AttributeSet attrs) {
         super(context, attrs);
         initResources();
+        updateColoredIcons();
         setWillNotDraw(!(DEBUG || DEBUG_OVERFLOW));
+    }
+
+    private void updateColoredIcons() {
+        mColoredIcons = Settings.System.getIntForUser(getContext().getContentResolver(),
+                Settings.System.STATUSBAR_COLORED_ICONS, 0, UserHandle.USER_CURRENT) == 1;
+    }
+
+    @Override
+    protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        getContext().getContentResolver().registerContentObserver(
+                Settings.System.getUriFor(Settings.System.STATUSBAR_COLORED_ICONS), false,
+                mColoredIconsObserver, UserHandle.USER_ALL);
+        updateColoredIcons();
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        getContext().getContentResolver().unregisterContentObserver(mColoredIconsObserver);
+        super.onDetachedFromWindow();
     }
 
     private void initResources() {
@@ -760,10 +795,8 @@ public class NotificationIconContainer extends ViewGroup {
                     }
                 }
                 icon.setVisibleState(visibleState, animationsAllowed);
-                boolean newIconStyle = Settings.System.getIntForUser(getContext().getContentResolver(),
-                            Settings.System.STATUSBAR_COLORED_ICONS, 0, UserHandle.USER_CURRENT) == 1;
                 String iconPkg = icon.getStatusBarIcon() != null ? icon.getStatusBarIcon().pkg : null;
-                if (iconPkg == null || iconPkg.contains("systemui") || !newIconStyle) {
+                if (iconPkg == null || iconPkg.contains("systemui") || !mColoredIcons) {
                     if (mOverrideIconColor) {
                         int overrideIconColor = mUseInverseOverrideIconColor
                                 ? mThemedTextColorPrimaryInverse : mThemedTextColorPrimary;
@@ -800,10 +833,8 @@ public class NotificationIconContainer extends ViewGroup {
             super.initFrom(view);
             if (view instanceof StatusBarIconView) {
                 StatusBarIconView icon = (StatusBarIconView) view;
-                boolean newIconStyle = Settings.System.getIntForUser(getContext().getContentResolver(),
-                            Settings.System.STATUSBAR_COLORED_ICONS, 0, UserHandle.USER_CURRENT) == 1;
                 String iconPkg = icon.getStatusBarIcon() != null ? icon.getStatusBarIcon().pkg : null;
-                if (iconPkg == null || iconPkg.contains("systemui") || !newIconStyle) {
+                if (iconPkg == null || iconPkg.contains("systemui") || !mColoredIcons) {
                     iconColor = ((StatusBarIconView) view).getStaticDrawableColor();
                 } else {
                     iconColor = StatusBarIconView.NO_COLOR;
