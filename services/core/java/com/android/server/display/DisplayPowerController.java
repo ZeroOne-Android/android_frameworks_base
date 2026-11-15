@@ -1651,6 +1651,14 @@ final class DisplayPowerController implements AutomaticBrightnessController.Call
                     } else if (!isIncreasing && slowChange) {
                         rampSpeed = idle ? mBrightnessRampRateSlowDecreaseIdle
                                 : mBrightnessRampRateSlowDecrease;
+                        if (mBrightnessReasonTemp.getReason()
+                                == BrightnessReason.REASON_AUTOMATIC) {
+                            final float miuiRate =
+                                    getMiuiDarkeningRate(currentBrightness, animateValue);
+                            if (miuiRate > 0f) {
+                                rampSpeed = Math.min(rampSpeed, miuiRate);
+                            }
+                        }
                     } else {
                         rampSpeed = mBrightnessRampRateFastDecrease;
                     }
@@ -2236,6 +2244,59 @@ final class DisplayPowerController implements AutomaticBrightnessController.Call
 
     private void animateScreenBrightness(float target, float sdrTarget, float rate) {
         animateScreenBrightness(target, sdrTarget, rate, /* ignoreAnimationLimits = */false);
+    }
+
+    // HyperOS darkens an automatic brightness change slowly, along an exponential curve in nits
+    // (RampRateController#getDarkeningRate, miui-services.jar of onyx OS2.0.303): a short dip of
+    // the light sensor barely shows before the light comes back. Each segment of the curve is
+    // nits = A * B^(24 * t), t in seconds; below 40 nits HyperOS switches to a fast rate.
+    private static final float[] MIUI_DARKEN_NITS =
+            {800f, 251f, 150f, 100f, 70f, 50f, 40f, 30f, 28.5f};
+    private static final float[] MIUI_DARKEN_A =
+            {800f, 569.48f, 344.89f, 237.75f, 179.71f, 135.19f, 113.59f, 62.84f, 676.87f};
+    private static final float[] MIUI_DARKEN_B =
+            {0.9887f, 0.992f, 0.995f, 0.9965f, 0.9973f, 0.9979f, 0.9982f, 0.999f, 0.996f};
+    private static final float MIUI_DARKEN_TIME_SCALE = 24f;
+    private static final float MIUI_FAST_DARKEN_NITS = 40f;
+
+    private static int getMiuiDarkenIndex(float nits) {
+        int index = 1;
+        while (index < MIUI_DARKEN_NITS.length && nits < MIUI_DARKEN_NITS[index]) {
+            index++;
+        }
+        return index - 1;
+    }
+
+    // RampRateController#getTime: where on the curve a brightness of this many nits is
+    private static float getMiuiDarkenTime(float nits) {
+        final int index = getMiuiDarkenIndex(nits);
+        return (float) (Math.log(nits / MIUI_DARKEN_A[index])
+                / Math.log(MIUI_DARKEN_B[index]) / MIUI_DARKEN_TIME_SCALE);
+    }
+
+    /**
+     * The rate, in the ramp animator's HLG units per second, that takes as long to darken from
+     * {@code current} to {@code target} as HyperOS does; -1 if there is no such curve time.
+     */
+    private float getMiuiDarkeningRate(float current, float target) {
+        final float currentNits = mDisplayBrightnessController.convertToNits(current);
+        final float targetNits = mDisplayBrightnessController.convertToNits(target);
+        if (!(currentNits > 0f) || !(targetNits > 0f) || targetNits >= currentNits) {
+            return -1f;
+        }
+        // The stretch below 40 nits runs at HyperOS's fast rate, so only the curve above it counts
+        final float curveEndNits = Math.max(targetNits, MIUI_FAST_DARKEN_NITS);
+        if (currentNits <= curveEndNits) {
+            return -1f;
+        }
+        final float seconds = getMiuiDarkenTime(curveEndNits) - getMiuiDarkenTime(currentNits);
+        if (!(seconds > 0f)) {
+            return -1f;
+        }
+        // The ramp animator moves in HLG space (com.android.internal.display.BrightnessUtils)
+        return (com.android.internal.display.BrightnessUtils.convertLinearToGamma(current)
+                - com.android.internal.display.BrightnessUtils.convertLinearToGamma(target))
+                / seconds;
     }
 
     private void animateScreenBrightness(float target, float sdrTarget, float rate,
