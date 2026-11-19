@@ -1078,8 +1078,10 @@ public class AutomaticBrightnessController {
             }
             earliestValidTime = mAmbientLightRingBuffer.getTime(i);
         }
-        return earliestValidTime + (small
-                ? MIUI_SMALL_BRIGHTENING_DEBOUNCE_MS : mBrighteningLightDebounceConfig);
+        final long debounce = mMiuiPolicy != null
+                ? mMiuiPolicy.brighteningDebounce(mClock.uptimeMillis(), small)
+                : (small ? MIUI_SMALL_BRIGHTENING_DEBOUNCE_MS : mBrighteningLightDebounceConfig);
+        return earliestValidTime + debounce;
     }
 
     private long nextAmbientLightDarkeningTransition(long time) {
@@ -1967,6 +1969,18 @@ public class AutomaticBrightnessController {
         private final ContentObserver mGameObserver;
         private boolean mGameActive;
         private long mEnterGameTime;
+        // Transient dim-lux spike guard (e.g. passing vehicle LED headlights at night)
+        private static final float TRANSIENT_DIM_MAX_LUX = 30f;
+        private static final float TRANSIENT_SPIKE_MIN_DELTA_LUX = 15f;
+        private static final float TRANSIENT_SPIKE_MIN_RATIO = 2.5f;
+        private static final long TRANSIENT_RETURN_WINDOW_MS = 8_000L;
+        private static final long TRANSIENT_GUARD_HOLD_MS = 45_000L;
+        private static final long TRANSIENT_DEBOUNCE_LEVEL1_MS = 3_500L;
+        private static final long TRANSIENT_DEBOUNCE_LEVEL2_MS = 5_000L;
+        private long mLastBrightenFromDimTime;
+        private float mBrightenFromDimBaseLux = -1f;
+        private long mLastTransientSpikeTime;
+        private int mTransientSpikeCount;
         private final DisplayManager.DisplayListener mDisplayListener =
                 new DisplayManager.DisplayListener() {
                     @Override
@@ -2070,6 +2084,10 @@ public class AutomaticBrightnessController {
                 mMainSlowLux = -1f;
                 mAssistFastLux = -1f;
                 mAssistSlowLux = -1f;
+                mLastBrightenFromDimTime = 0L;
+                mBrightenFromDimBaseLux = -1f;
+                mLastTransientSpikeTime = 0L;
+                mTransientSpikeCount = 0;
                 mPolicyHandler.removeMessages(MSG_UPDATE_ASSIST_LUX);
                 mSensorManager.unregisterListener(this);
                 if (mCameraManager != null) {
@@ -2159,6 +2177,9 @@ public class AutomaticBrightnessController {
             if (updateLux) {
                 mPreThresholdLux = mAmbientLux;
                 mAmbientLux = Math.max(lux, 0f);
+                if (updateBrightness) {
+                    recordTransientSpikeState(mPreThresholdLux, mAmbientLux, mClock.uptimeMillis());
+                }
             }
             // The thresholds follow the front sensor even while the rear one sets the lux
             if (mainEvent || mUseSensor == MIUI_USE_MAIN_SENSOR) {
@@ -2178,6 +2199,45 @@ public class AutomaticBrightnessController {
                     updateAutoBrightness(true /* sendUpdate */, false /* isManuallySet */);
                 }
             }
+        }
+
+        private void recordTransientSpikeState(float prevLux, float newLux, long now) {
+            if (now - mLastTransientSpikeTime > TRANSIENT_GUARD_HOLD_MS) {
+                mTransientSpikeCount = 0;
+            }
+            if (prevLux >= 0f && prevLux <= TRANSIENT_DIM_MAX_LUX
+                    && newLux >= prevLux + TRANSIENT_SPIKE_MIN_DELTA_LUX
+                    && newLux >= Math.max(prevLux, 1f) * TRANSIENT_SPIKE_MIN_RATIO) {
+                mLastBrightenFromDimTime = now;
+                mBrightenFromDimBaseLux = prevLux;
+            } else if (mLastBrightenFromDimTime > 0L
+                    && now - mLastBrightenFromDimTime <= TRANSIENT_RETURN_WINDOW_MS
+                    && newLux <= Math.max(TRANSIENT_DIM_MAX_LUX, mBrightenFromDimBaseLux * 1.5f)
+                    && newLux < prevLux * 0.6f) {
+                mTransientSpikeCount = Math.min(mTransientSpikeCount + 1, 2);
+                mLastTransientSpikeTime = now;
+                mLastBrightenFromDimTime = 0L;
+                Slog.i(TAG, "MiuiAmbientPolicy: transient dim-lux spike detected (count="
+                        + mTransientSpikeCount + "), extending brightening debounce");
+            } else if (newLux > TRANSIENT_DIM_MAX_LUX * 2f
+                    && now - mLastBrightenFromDimTime > TRANSIENT_RETURN_WINDOW_MS) {
+                mLastBrightenFromDimTime = 0L;
+                mTransientSpikeCount = 0;
+            }
+        }
+
+        long brighteningDebounce(long now, boolean small) {
+            final long base = small
+                    ? MIUI_SMALL_BRIGHTENING_DEBOUNCE_MS : mBrighteningLightDebounceConfig;
+            if (mTransientSpikeCount > 0 && mAmbientLux <= TRANSIENT_DIM_MAX_LUX) {
+                if (now - mLastTransientSpikeTime <= TRANSIENT_GUARD_HOLD_MS) {
+                    final long guard = mTransientSpikeCount >= 2
+                            ? TRANSIENT_DEBOUNCE_LEVEL2_MS : TRANSIENT_DEBOUNCE_LEVEL1_MS;
+                    return Math.max(base, guard);
+                }
+                mTransientSpikeCount = 0;
+            }
+            return base;
         }
 
         // DualSensorPolicy#setAmbientLuxWhenInvalid(HANDLE_MAIN_LUX_EVENT)
@@ -2287,8 +2347,7 @@ public class AutomaticBrightnessController {
             final float assistBrighteningThreshold = small
                     ? mAssistBrighteningSmallThreshold : mAssistBrighteningThreshold;
             long nextBrightenTransition = nextAssistBrighteningTransition(time,
-                    assistBrighteningThreshold, small ? MIUI_SMALL_BRIGHTENING_DEBOUNCE_MS
-                            : mBrighteningLightDebounceConfig);
+                    assistBrighteningThreshold, brighteningDebounce(time, small));
             long nextDarkenTransition = nextAssistDarkeningTransition(time);
             if ((mAssistSlowLux >= assistBrighteningThreshold
                     && mAssistFastLux >= assistBrighteningThreshold
@@ -2307,7 +2366,7 @@ public class AutomaticBrightnessController {
                 }
                 updateAssistThresholds();
                 nextBrightenTransition = nextAssistBrighteningTransition(time,
-                        mAssistBrighteningThreshold, mBrighteningLightDebounceConfig);
+                        mAssistBrighteningThreshold, brighteningDebounce(time, false));
                 nextDarkenTransition = nextAssistDarkeningTransition(time);
             }
             final long nextTransitionTime = Math.min(nextDarkenTransition, nextBrightenTransition);
