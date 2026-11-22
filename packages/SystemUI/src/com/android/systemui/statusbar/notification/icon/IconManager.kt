@@ -98,6 +98,7 @@ constructor(
         ConcurrentHashMap<String, Job>()
 
     private var attached = false
+    @Volatile private var cachedIconStyle: Pair<Boolean, Boolean>? = null
 
     fun addIconsUpdateListener(listener: OnIconUpdateRequiredListener) {
         onIconUpdateRequiredListeners += listener
@@ -130,11 +131,13 @@ constructor(
             settingsObserver,
             UserHandle.USER_ALL,
         )
+        cachedIconStyle = readColoredAndPinkBeanIconStyle(shadeContext.contentResolver)
     }
 
     private val settingsObserver =
         object : ContentObserver(handler) {
             override fun onChange(selfChange: Boolean) {
+                cachedIconStyle = readColoredAndPinkBeanIconStyle(shadeContext.contentResolver)
                 for (entry in notifCollection.allNotifs) {
                     updateIconsSafe(entry, forceUpdate = true)
                 }
@@ -164,6 +167,13 @@ constructor(
      * Colored status bar icons and optional Pink Bean bundled PNGs (second is only true when
      * colored is enabled and the Pink Bean setting is on).
      */
+    private fun getColoredAndPinkBeanIconStyle(contentResolver: ContentResolver): Pair<Boolean, Boolean> {
+        cachedIconStyle?.let { return it }
+        return readColoredAndPinkBeanIconStyle(contentResolver).also {
+            if (attached) cachedIconStyle = it
+        }
+    }
+
     private fun readColoredAndPinkBeanIconStyle(contentResolver: ContentResolver): Pair<Boolean, Boolean> {
         val mode =
             Settings.System.getIntForUser(
@@ -217,7 +227,7 @@ constructor(
             val sbIcon = iconBuilder.createIconView(entry, context)
             sbIcon.scaleType = ImageView.ScaleType.CENTER_INSIDE
             val (normalIconDescriptor, _) = getIconDescriptors(entry)
-            val (iconStyle, pinkBean) = readColoredAndPinkBeanIconStyle(context.contentResolver)
+            val (iconStyle, pinkBean) = getColoredAndPinkBeanIconStyle(context.contentResolver)
             setIcon(entry, normalIconDescriptor, sbIcon, iconStyle, pinkBean, /* forceUpdate = */ true)
             return sbIcon
         }
@@ -248,7 +258,7 @@ constructor(
             // Set the icon views' icons
             val (normalIconDescriptor, sensitiveIconDescriptor) = getIconDescriptors(entry)
 
-            val (iconStyle, pinkBean) = readColoredAndPinkBeanIconStyle(shadeContext.contentResolver)
+            val (iconStyle, pinkBean) = getColoredAndPinkBeanIconStyle(shadeContext.contentResolver)
 
             try {
                 if (
@@ -284,7 +294,7 @@ constructor(
             val notificationContentDescription =
                 entry.sbn.notification?.let { iconBuilder.getIconContentDescription(it) }
             iconView.setNotification(entry.sbn, notificationContentDescription)
-            val (iconStyle, pinkBean) = readColoredAndPinkBeanIconStyle(shadeContext.contentResolver)
+            val (iconStyle, pinkBean) = getColoredAndPinkBeanIconStyle(shadeContext.contentResolver)
             setIcon(entry, normalIconDescriptor, iconView, iconStyle, pinkBean, /* forceUpdate = */ true)
         }
 
@@ -317,7 +327,7 @@ constructor(
             val notificationContentDescription =
                 entry.sbn.notification?.let { iconBuilder.getIconContentDescription(it) }
 
-            val (iconStyle, pinkBean) = readColoredAndPinkBeanIconStyle(shadeContext.contentResolver)
+            val (iconStyle, pinkBean) = getColoredAndPinkBeanIconStyle(shadeContext.contentResolver)
 
             entry.icons.statusBarIcon?.let {
                 it.setNotification(entry.sbn, notificationContentDescription)

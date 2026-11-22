@@ -13,7 +13,9 @@ import android.os.Bundle
 import android.os.Parcelable
 import android.os.SystemClock
 import android.service.notification.StatusBarNotification
+import android.content.res.Configuration
 import android.util.Log
+import android.util.LruCache
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Chronometer
@@ -151,6 +153,34 @@ constructor(
     var activeMediaPackageProvider: (() -> String?)? = null
 
     private val seenSignatures = mutableMapOf<String, Long>()
+    private val appIconCache = LruCache<String, Drawable.ConstantState>(64)
+    private val appNameCache = LruCache<String, String>(64)
+
+    private fun loadAppIconCached(pkg: String): Drawable? {
+        val cfg = context.resources.configuration
+        val key = "$pkg:${cfg.densityDpi}:${cfg.uiMode and Configuration.UI_MODE_NIGHT_MASK}"
+        appIconCache.get(key)?.let { return it.newDrawable(context.resources).mutate() }
+        return try {
+            context.packageManager.getApplicationIcon(pkg).also { drawable ->
+                drawable.constantState?.let { appIconCache.put(key, it) }
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun loadAppNameCached(pkg: String): String {
+        val key = "$pkg:${context.resources.configuration.locales}"
+        appNameCache.get(key)?.let { return it }
+        return try {
+            context.packageManager
+                .getApplicationLabel(context.packageManager.getApplicationInfo(pkg, 0))
+                .toString()
+                .also { appNameCache.put(key, it) }
+        } catch (_: Exception) {
+            pkg
+        }
+    }
 
     /**
      * Keys that may still be shown. Cleared on removal and on dismiss so a late coalesce cannot
@@ -494,20 +524,8 @@ constructor(
 
                 if (lastMessage != null && isFromSelf(lastMessage, extras)) return
 
-                val icon =
-                    try {
-                        context.packageManager.getApplicationIcon(pkg)
-                    } catch (_: Exception) {
-                        null
-                    }
-                val appName =
-                    try {
-                        context.packageManager
-                            .getApplicationLabel(context.packageManager.getApplicationInfo(pkg, 0))
-                            .toString()
-                    } catch (_: Exception) {
-                        pkg
-                    }
+                val icon = loadAppIconCached(pkg)
+                val appName = loadAppNameCached(pkg)
 
                 val allNotifActions = sbn.notification?.actions ?: emptyArray()
 

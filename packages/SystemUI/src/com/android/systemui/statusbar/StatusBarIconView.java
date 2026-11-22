@@ -45,6 +45,7 @@ import android.text.TextUtils;
 import android.util.FloatProperty;
 import android.util.LayoutDirection;
 import android.util.Log;
+import android.util.LruCache;
 import android.util.Property;
 import android.util.TypedValue;
 import android.view.ViewDebug;
@@ -503,7 +504,6 @@ public class StatusBarIconView extends AnimatedImageView implements StatusIconDi
         if (mNewIconStyle && isNotification() && icon != null
                 && icon.pkg != null && !TextUtils.equals(icon.pkg, SYSUI_PKG)) {
             try {
-                StatusBarIcon appIcon = icon.clone();
                 if (mPinkBeanIcons) {
                     Drawable pinkBean = PinkBeanNotificationIcons.load(getContext(), icon.pkg);
                     if (pinkBean != null) {
@@ -511,13 +511,44 @@ public class StatusBarIconView extends AnimatedImageView implements StatusIconDi
                         return pinkBean;
                     }
                 }
+                Drawable cached = getCachedAppIcon(getContext(), icon.pkg);
+                if (cached != null) {
+                    return cached;
+                }
+                StatusBarIcon appIcon = icon.clone();
                 appIcon.preloadedIcon = getContext().getPackageManager().getApplicationIcon(icon.pkg);
-                return getIcon(getContext(), notifContext, appIcon);
+                Drawable resolved = getIcon(getContext(), notifContext, appIcon);
+                putCachedAppIcon(getContext(), icon.pkg, resolved);
+                return resolved;
             } catch (android.content.pm.PackageManager.NameNotFoundException e) {
                 // Fall back to the notification small icon.
             }
         }
         return getIcon(getContext(), notifContext, icon);
+    }
+
+    private static final LruCache<String, Drawable.ConstantState> sAppIconCache =
+            new LruCache<>(64);
+
+    private static String appIconCacheKey(Context context, String pkg) {
+        Configuration cfg = context.getResources().getConfiguration();
+        return pkg + ":" + cfg.densityDpi + ":" + (cfg.uiMode & Configuration.UI_MODE_NIGHT_MASK);
+    }
+
+    @Nullable
+    private static Drawable getCachedAppIcon(Context context, String pkg) {
+        Drawable.ConstantState cs = sAppIconCache.get(appIconCacheKey(context, pkg));
+        return cs != null ? cs.newDrawable(context.getResources()).mutate() : null;
+    }
+
+    private static void putCachedAppIcon(Context context, String pkg, @Nullable Drawable drawable) {
+        if (drawable == null) {
+            return;
+        }
+        Drawable.ConstantState cs = drawable.getConstantState();
+        if (cs != null) {
+            sAppIconCache.put(appIconCacheKey(context, pkg), cs);
+        }
     }
 
     /**
