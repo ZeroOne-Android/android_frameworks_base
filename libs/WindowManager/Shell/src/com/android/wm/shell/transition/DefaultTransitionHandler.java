@@ -82,6 +82,7 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.database.ContentObserver;
 import android.graphics.Color;
 import android.graphics.Point;
 import android.graphics.Rect;
@@ -90,10 +91,15 @@ import android.hardware.HardwareBuffer;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.UserHandle;
+import android.provider.Settings;
 import android.util.ArrayMap;
 import android.view.SurfaceControl;
 import android.view.WindowManager;
+import android.view.animation.AlphaAnimation;
 import android.view.animation.Animation;
+import android.view.animation.AnimationSet;
+import android.view.animation.Interpolator;
+import android.view.animation.PathInterpolator;
 import android.view.animation.Transformation;
 import android.window.TransitionInfo;
 import android.window.TransitionMetrics;
@@ -149,6 +155,28 @@ public class DefaultTransitionHandler implements Transitions.TransitionHandler {
     private final CounterRotatorHelper mRotator = new CounterRotatorHelper();
     private final Rect mInsets = new Rect(0, 0, 0, 0);
     private float mTransitionAnimationScaleSetting = 1.0f;
+    @Nullable private volatile AnimationPreset mAnimationPreset = null;
+
+    private static final class AnimationPreset {
+        final float durationScale;
+        final Interpolator interpolator;
+
+        AnimationPreset(float durationScale, Interpolator interpolator) {
+            this.durationScale = durationScale;
+            this.interpolator = interpolator;
+        }
+    }
+
+    private static final AnimationPreset PRESET_COLOROS =
+            new AnimationPreset(0.88f, new PathInterpolator(0.18f, 0.90f, 0.14f, 1.00f));
+    private static final AnimationPreset PRESET_IOS =
+            new AnimationPreset(0.96f, new PathInterpolator(0.22f, 1.00f, 0.36f, 1.00f));
+    private static final AnimationPreset PRESET_HYPEROS =
+            new AnimationPreset(0.78f, new PathInterpolator(0.12f, 0.96f, 0.16f, 1.00f));
+    private static final AnimationPreset PRESET_ONEUI =
+            new AnimationPreset(0.92f, new PathInterpolator(0.22f, 0.25f, 0.00f, 1.00f));
+    private static final AnimationPreset PRESET_TURBO =
+            new AnimationPreset(0.56f, new PathInterpolator(0.08f, 0.92f, 0.16f, 1.00f));
 
     private final RootTaskDisplayAreaOrganizer mRootTDAOrganizer;
     private final int mCurrentUserId;
@@ -203,6 +231,71 @@ public class DefaultTransitionHandler implements Transitions.TransitionHandler {
 
         TransitionAnimation.initAttributeCache(mContext, mMainHandler);
         mRoundedContentBounds.init();
+        registerAnimationPresetObserver();
+    }
+
+    private void registerAnimationPresetObserver() {
+        try {
+            mContext.getContentResolver().registerContentObserver(
+                    Settings.System.getUriFor(Settings.System.SYSTEM_ANIMATION_PRESET),
+                    false,
+                    new ContentObserver(mMainHandler) {
+                        @Override
+                        public void onChange(boolean selfChange) {
+                            updateAnimationPreset();
+                        }
+                    },
+                    UserHandle.USER_ALL);
+            updateAnimationPreset();
+        } catch (Throwable ignored) {
+            mAnimationPreset = null;
+        }
+    }
+
+    private void updateAnimationPreset() {
+        String key;
+        try {
+            key = Settings.System.getStringForUser(
+                    mContext.getContentResolver(),
+                    Settings.System.SYSTEM_ANIMATION_PRESET,
+                    UserHandle.USER_CURRENT);
+        } catch (Throwable ignored) {
+            key = null;
+        }
+        mAnimationPreset = resolveAnimationPreset(key);
+    }
+
+    @Nullable
+    private static AnimationPreset resolveAnimationPreset(@Nullable String key) {
+        if (key == null) return null;
+        return switch (key) {
+            case "coloros" -> PRESET_COLOROS;
+            case "ios" -> PRESET_IOS;
+            case "hyperos" -> PRESET_HYPEROS;
+            case "oneui" -> PRESET_ONEUI;
+            case "turbo" -> PRESET_TURBO;
+            default -> null;
+        };
+    }
+
+    private static void applyAnimationPreset(
+            @NonNull Animation a, @NonNull AnimationPreset preset) {
+        a.scaleCurrentDuration(preset.durationScale);
+        applyInterpolatorToMotion(a, preset.interpolator);
+    }
+
+    private static void applyInterpolatorToMotion(
+            @NonNull Animation a, @NonNull Interpolator interpolator) {
+        if (a instanceof AlphaAnimation) {
+            return;
+        }
+        if (a instanceof AnimationSet set) {
+            for (Animation child : set.getAnimations()) {
+                applyInterpolatorToMotion(child, interpolator);
+            }
+            return;
+        }
+        a.setInterpolator(interpolator);
     }
 
     private void updateEnterpriseThumbnailDrawable() {
@@ -1065,6 +1158,13 @@ public class DefaultTransitionHandler implements Transitions.TransitionHandler {
                         ? change.getStartAbsBounds() : change.getEndAbsBounds();
                 a.initialize(animationRange.width(), animationRange.height(),
                         endBounds.width(), endBounds.height());
+            }
+            final AnimationPreset preset = mAnimationPreset;
+            if (preset != null
+                    && !info.isKeyguardGoingAway()
+                    && type != TRANSIT_KEYGUARD_UNOCCLUDE
+                    && !isDreamTransition) {
+                applyAnimationPreset(a, preset);
             }
             a.restrictDuration(MAX_ANIMATION_DURATION);
             a.scaleCurrentDuration(mTransitionAnimationScaleSetting);
