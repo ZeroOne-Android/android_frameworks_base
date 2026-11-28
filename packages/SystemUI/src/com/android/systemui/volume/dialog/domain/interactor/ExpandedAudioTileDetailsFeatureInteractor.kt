@@ -16,24 +16,68 @@
 
 package com.android.systemui.volume.dialog.domain.interactor
 
+import android.content.Context
+import android.database.ContentObserver
+import android.os.Handler
+import android.os.Looper
+import android.os.UserHandle
+import android.provider.Settings
 import com.android.systemui.dagger.SysUISingleton
+import com.android.systemui.dagger.qualifiers.Application
 import com.android.systemui.qs.flags.ExpandedAudioDetailedView
 import com.android.systemui.qs.flags.QsDetailedView
 import javax.inject.Inject
 
 @SysUISingleton
-class ExpandedAudioTileDetailsFeatureInteractor @Inject constructor() {
+class ExpandedAudioTileDetailsFeatureInteractor
+@Inject
+constructor(@Application context: Context) {
     private val isEnabled = QsDetailedView.isEnabled && ExpandedAudioDetailedView.isEnabled
+    private val resolver = context.contentResolver
+
+    @Volatile private var volumePanelStyle: Int = readStyle()
+
+    init {
+        val observer =
+            object : ContentObserver(Handler(Looper.getMainLooper())) {
+                override fun onChange(selfChange: Boolean) {
+                    volumePanelStyle = readStyle()
+                }
+            }
+        try {
+            resolver.registerContentObserver(
+                Settings.System.getUriFor(Settings.System.VOLUME_PANEL_STYLE),
+                false,
+                observer,
+                UserHandle.USER_ALL,
+            )
+        } catch (_: Throwable) {}
+    }
+
+    private fun readStyle(): Int =
+        try {
+            Settings.System.getIntForUser(
+                resolver,
+                Settings.System.VOLUME_PANEL_STYLE,
+                STYLE_VERTICAL,
+                UserHandle.USER_CURRENT,
+            )
+        } catch (_: Throwable) {
+            STYLE_VERTICAL
+        }
 
     fun isEnabled(): Boolean {
         return isEnabled
     }
 
     /**
-     * Whether the hardware volume dialog uses the side vertical layout.
-     *
-     * [isEnabled] only adds the QS volume slider. It must not switch the volume dialog to the top
-     * horizontal bar.
+     * Whether the hardware volume dialog uses the side vertical layout (0) or the top horizontal
+     * floating bar (1), controlled by [Settings.System.VOLUME_PANEL_STYLE].
      */
-    fun isVolumeDialogVertical(): Boolean = true
+    fun isVolumeDialogVertical(): Boolean = volumePanelStyle != STYLE_HORIZONTAL
+
+    companion object {
+        const val STYLE_VERTICAL = 0
+        const val STYLE_HORIZONTAL = 1
+    }
 }

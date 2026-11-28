@@ -55,11 +55,11 @@ constructor(
     val csdWarningConfigModel: CsdWarningConfigModel,
     private val uiEventLogger: UiEventLogger,
     private val broadcastDispatcher: BroadcastDispatcher,
-    expandedAudioTileDetailsFeatureInteractor: ExpandedAudioTileDetailsFeatureInteractor,
+    private val expandedAudioTileDetailsFeatureInteractor: ExpandedAudioTileDetailsFeatureInteractor,
 ) {
 
-    private val isVolumeDialogVertical =
-        expandedAudioTileDetailsFeatureInteractor.isVolumeDialogVertical()
+    private val isVolumeDialogVertical: Boolean
+        get() = expandedAudioTileDetailsFeatureInteractor.isVolumeDialogVertical()
     private var dismissJob: Job? = null
 
     fun launchVolumeDialog() {

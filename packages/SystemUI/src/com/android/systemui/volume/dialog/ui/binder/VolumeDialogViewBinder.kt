@@ -122,7 +122,7 @@ constructor(
             )
             true
         }
-        animateVisibility(root, dialog, viewModel.dialogVisibilityModel)
+        animateVisibility(root, dialog, viewModel.dialogVisibilityModel, isVolumeDialogVertical)
 
         viewModel.dialogTitle
             .filter { it.isNotEmpty() }
@@ -188,6 +188,7 @@ constructor(
         view: View,
         dialog: Dialog,
         visibilityModel: Flow<VolumeDialogVisibilityModel>,
+        isVolumeDialogVertical: Boolean,
     ) {
         val isLeft =
             dialog.window?.let { window ->
@@ -199,7 +200,7 @@ constructor(
                     (absGravity and Gravity.START) == Gravity.START
             } ?: false
 
-        view.applyAnimationProgress(FRACTION_HIDE, isLeft)
+        view.applyAnimationProgress(FRACTION_HIDE, isLeft, isVolumeDialogVertical)
         val animationValueHolder = FloatValueHolder(FRACTION_HIDE)
         val animation: SpringAnimation =
             SpringAnimation(animationValueHolder)
@@ -209,7 +210,9 @@ constructor(
                         .setDampingRatio(SPRING_DAMPING_RATIO)
                 )
                 .setMinimumVisibleChange(ANIMATION_MINIMUM_VISIBLE_CHANGE)
-                .addUpdateListener { _, value, _ -> view.applyAnimationProgress(value, isLeft) }
+                .addUpdateListener { _, value, _ ->
+                    view.applyAnimationProgress(value, isLeft, isVolumeDialogVertical)
+                }
         var junkListener: DynamicAnimation.OnAnimationUpdateListener? = null
 
         visibilityModel
@@ -244,17 +247,28 @@ constructor(
     /**
      * @param fraction in range [0, 1]. 0 corresponds to the dialog being hidden and 1 - visible.
      * @param isLeft whether the dialog is positioned on the left side of the screen.
+     * @param isVertical whether the dialog uses the side vertical layout or the top horizontal bar.
      */
-    private fun View.applyAnimationProgress(fraction: Float, isLeft: Boolean) {
+    private fun View.applyAnimationProgress(
+        fraction: Float,
+        isLeft: Boolean,
+        isVertical: Boolean,
+    ) {
         alpha = ceil(fraction)
 
-        val startTranslationX = if (isLeft) {
-            -width.toFloat()
+        if (isVertical) {
+            translationY = 0f
+            val startTranslationX = if (isLeft) {
+                -width.toFloat()
+            } else {
+                width.toFloat()
+            }
+            translationX = lerp(startTranslationX, 0f, fraction)
         } else {
-            width.toFloat()
+            translationX = 0f
+            val startTranslationY = -(height.takeIf { it > 0 } ?: 160).toFloat()
+            translationY = lerp(startTranslationY, 0f, fraction)
         }
-
-        translationX = lerp(startTranslationX, 0f, fraction)
     }
 
     private suspend fun View.applyVerticalOffset(offsetPx: Float, shouldAnimate: Boolean) {
