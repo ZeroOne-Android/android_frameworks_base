@@ -28,6 +28,7 @@ import com.android.app.tracing.coroutines.launchInTraced
 import com.android.app.tracing.coroutines.launchTraced
 import com.android.internal.graphics.drawable.BackgroundBlurDrawable
 import com.android.systemui.res.R
+import com.android.systemui.statusbar.SurfaceBlurSettings
 import com.android.systemui.util.children
 import com.android.systemui.volume.dialog.dagger.scope.VolumeDialogScope
 import com.android.systemui.volume.dialog.sliders.dagger.VolumeDialogSliderComponent
@@ -40,6 +41,7 @@ import com.android.systemui.window.domain.interactor.WindowRootViewBlurInteracto
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.job
 
 @VolumeDialogScope
 class VolumeDialogSlidersViewBinder
@@ -103,6 +105,19 @@ constructor(
                     }
                 }
             }
+            val volumeBlurListener = Runnable {
+                floatingSlidersContainer.post {
+                    if (!floatingSlidersContainer.isAttachedToWindow) return@post
+                    val supported = windowRootViewBlurInteractor.isBlurCurrentlySupported.value
+                    for (child in floatingSlidersContainer.children) {
+                        child.setIsBlurSupported(supported)
+                    }
+                }
+            }
+            SurfaceBlurSettings.addVolumeBlurListener(volumeBlurListener)
+            coroutineContext.job.invokeOnCompletion {
+                SurfaceBlurSettings.removeVolumeBlurListener(volumeBlurListener)
+            }
         }
     }
 
@@ -124,15 +139,18 @@ constructor(
 
     private fun View.setIsBlurSupported(supported: Boolean) {
         val layers = (background as LayerDrawable)
-        (layers.getDrawable(0) as BackgroundBlurDrawable).setBlurRadius(
-            if (supported) {
-                context.resources.getDimensionPixelSize(
-                    R.dimen.volume_dialog_background_surface_blur_radius
-                )
-            } else {
-                0
-            }
+        val baseRadius = context.resources.getDimensionPixelSize(
+            R.dimen.volume_dialog_background_surface_blur_radius
         )
+        val radius = if (supported) {
+            SurfaceBlurSettings.scaleRadius(
+                baseRadius,
+                SurfaceBlurSettings.getVolumeBlurIntensity(),
+            )
+        } else {
+            0
+        }
+        (layers.getDrawable(0) as BackgroundBlurDrawable).setBlurRadius(radius)
         (layers.getDrawable(1) as GradientDrawable).setBlurFallbackColor(context, supported)
     }
 

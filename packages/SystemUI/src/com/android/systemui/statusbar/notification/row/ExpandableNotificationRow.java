@@ -4750,6 +4750,26 @@ public class ExpandableNotificationRow extends ActivatableNotificationView
                 && !(isChildInGroup() && !mNotificationParent.usesTransparentBackground());
     }
 
+    @Override
+    protected boolean usesBlurredBackground() {
+        boolean isHeadsUp = mustStayOnScreen() || mHeadsupDisappearRunning;
+        if (isHeadsUp && com.android.systemui.statusbar.SurfaceBlurSettings
+                .getHeadsUpBlurIntensity() <= 0) {
+            return false;
+        }
+        return super.usesBlurredBackground();
+    }
+
+    @Override
+    protected int adjustTransparentBgColor(int color) {
+        if (mustStayOnScreen() || mHeadsupDisappearRunning) {
+            return com.android.systemui.statusbar.SurfaceBlurSettings.applyOpacity(
+                    color,
+                    com.android.systemui.statusbar.SurfaceBlurSettings.getHeadsUpOpacity());
+        }
+        return color;
+    }
+
     /**
      * The heads-up state decides whether the background is transparent: retint it, and create or
      * drop its blur to match. A blur kept under an opaque heads-up still sends its region to
@@ -4758,6 +4778,17 @@ public class ExpandableNotificationRow extends ActivatableNotificationView
     private void updateHeadsUpBackground() {
         updateBackgroundTint();
         if (mBackgroundNormal != null) {
+            boolean isHeadsUp = mustStayOnScreen() || mHeadsupDisappearRunning;
+            int radiusPx = -1;
+            if (isHeadsUp) {
+                int basePx = getResources().getDimensionPixelSize(
+                        R.dimen.notification_background_blur_radius);
+                radiusPx = com.android.systemui.statusbar.SurfaceBlurSettings.scaleRadius(
+                        basePx,
+                        com.android.systemui.statusbar.SurfaceBlurSettings
+                                .getHeadsUpBlurIntensity());
+            }
+            mBackgroundNormal.setBlurRadiusPx(radiusPx);
             mBackgroundNormal.setBlurBackgroundEnabled(usesBlurredBackground());
         }
     }

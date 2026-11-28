@@ -11,6 +11,7 @@ import android.graphics.drawable.GradientDrawable
 import android.view.View
 import com.android.systemui.res.R
 import com.android.systemui.shade.ui.ShadeColors
+import com.android.systemui.statusbar.SurfaceBlurSettings
 import kotlin.math.roundToInt
 
 /**
@@ -19,7 +20,9 @@ import kotlin.math.roundToInt
  * wallpaper.
  */
 fun GradientDrawable.setBlurFallbackColor(context: Context, supported: Boolean) {
-    if (!supported && ShadeColors.isBlackTheme(context)) {
+    val customOpacity = SurfaceBlurSettings.getVolumeOpacity()
+    val volumeBlurActive = supported && SurfaceBlurSettings.getVolumeBlurIntensity() > 0
+    if (!volumeBlurActive && customOpacity < 0 && ShadeColors.isBlackTheme(context)) {
         setColor(Color.BLACK)
         setStroke(
             context.resources.displayMetrics.density.roundToInt().coerceAtLeast(1),
@@ -28,14 +31,15 @@ fun GradientDrawable.setBlurFallbackColor(context: Context, supported: Boolean) 
         return
     }
     setStroke(0, Color.TRANSPARENT)
+    val baseColor = context.getColor(
+        if (volumeBlurActive || (supported && customOpacity >= 0)) {
+            R.color.volume_dialog_view_background_blur
+        } else {
+            R.color.volume_dialog_view_background_blur_fallback
+        }
+    )
     setColor(
-        context.getColor(
-            if (supported) {
-                R.color.volume_dialog_view_background_blur
-            } else {
-                R.color.volume_dialog_view_background_blur_fallback
-            }
-        )
+        if (supported) SurfaceBlurSettings.applyOpacity(baseColor, customOpacity) else baseColor
     )
 }
 

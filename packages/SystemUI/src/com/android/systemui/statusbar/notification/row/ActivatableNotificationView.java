@@ -769,11 +769,18 @@ public abstract class ActivatableNotificationView extends ExpandableOutlineView 
             return mBgTint;
         } else {
             if (Flags.notificationRowTransparency()) {
-                return usesTransparentBackground() ? mNormalColor : mOpaqueColor;
+                return usesTransparentBackground()
+                        ? adjustTransparentBgColor(mNormalColor)
+                        : mOpaqueColor;
             } else {
                 return mNormalColor;
             }
         }
+    }
+
+    /** Hook for subclasses to adjust translucent row background opacity (e.g. heads-ups). */
+    protected int adjustTransparentBgColor(int color) {
+        return color;
     }
 
     private int getRippleColor() {

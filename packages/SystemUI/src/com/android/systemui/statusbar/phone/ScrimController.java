@@ -428,6 +428,8 @@ public class ScrimController implements ViewTreeObserver.OnPreDrawListener, Dump
                         keyguardStateController.getKeyguardFadingAwayDuration());
             }
         });
+        com.android.systemui.statusbar.SurfaceBlurSettings.addShadeOpacityListener(
+                () -> mHandler.post(this::onThemeChanged));
         mStatusBarKeyguardViewManager = statusBarKeyguardViewManager;
         configurationController.addCallback(new ConfigurationController.ConfigurationListener() {
             @Override

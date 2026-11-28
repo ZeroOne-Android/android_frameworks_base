@@ -5529,6 +5529,38 @@ public final class Settings {
         public static final String HEADS_UP_BLUR = "heads_up_blur";
 
         /**
+         * Notification shade frosted panel opacity percentage (0-100), or -1 for system default.
+         * @hide
+         */
+        public static final String SHADE_BLUR_OPACITY = "shade_blur_opacity";
+
+        /**
+         * Blur radius intensity percentage for heads-up notifications (0-200, 100 = default).
+         * Setting this to 0 drops the blur region on heads-up notifications.
+         * @hide
+         */
+        public static final String HEADS_UP_BLUR_INTENSITY = "heads_up_blur_intensity";
+
+        /**
+         * Heads-up notification frosted background opacity percentage (0-100), or -1 for default.
+         * @hide
+         */
+        public static final String HEADS_UP_BLUR_OPACITY = "heads_up_blur_opacity";
+
+        /**
+         * Blur radius intensity percentage for the volume panel (0-200, 100 = default).
+         * Setting this to 0 disables blur on the volume dialog.
+         * @hide
+         */
+        public static final String VOLUME_BLUR_INTENSITY = "volume_blur_intensity";
+
+        /**
+         * Volume panel frosted background opacity percentage (0-100), or -1 for system default.
+         * @hide
+         */
+        public static final String VOLUME_BLUR_OPACITY = "volume_blur_opacity";
+
+        /**
          * The user selected min refresh rate in frames per second. If infinite, the user wants
          * the highest possible refresh rate.
          *

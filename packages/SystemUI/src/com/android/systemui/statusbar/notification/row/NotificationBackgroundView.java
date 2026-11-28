@@ -84,6 +84,7 @@ public class NotificationBackgroundView extends View implements Dumpable,
     private final int convexR = 9;
     private final int concaveR = 22;
     private BackgroundBlurDrawable mBackgroundBlurDrawable;
+    private int mCustomBlurRadiusPx = -1;
     // When true, the blur region is forced to alpha 0 (dropped from the aggregator) but kept around.
     private boolean mBlurRegionSuppressed;
     @VisibleForTesting
@@ -360,9 +361,7 @@ public class NotificationBackgroundView extends View implements Dumpable,
                             if (mBackgroundBlurDrawable == null) {
                                 mBackgroundBlurDrawable =
                                         view.getViewRootImpl().createBackgroundBlurDrawable();
-                                mBackgroundBlurDrawable.setBlurRadius(
-                                        getResources().getDimensionPixelSize(
-                                                R.dimen.notification_background_blur_radius));
+                                mBackgroundBlurDrawable.setBlurRadius(effectiveBlurRadiusPx());
                                 mBackgroundBlurDrawable.setXfermode(null);
                                 mBackgroundBlurDrawable.setCallback(
                                         NotificationBackgroundView.this);
@@ -514,6 +513,25 @@ public class NotificationBackgroundView extends View implements Dumpable,
         mBackground.setAlpha(drawableAlpha);
         if (mBackgroundBlurDrawable != null) {
             mBackgroundBlurDrawable.setAlpha(blurAlpha());
+        }
+    }
+
+    private int effectiveBlurRadiusPx() {
+        if (mCustomBlurRadiusPx >= 0) {
+            return mCustomBlurRadiusPx;
+        }
+        return getResources().getDimensionPixelSize(R.dimen.notification_background_blur_radius);
+    }
+
+    /** Overrides this background's blur radius in pixels, or -1 to restore the default dimen. */
+    public void setBlurRadiusPx(int radiusPx) {
+        if (mCustomBlurRadiusPx == radiusPx) {
+            return;
+        }
+        mCustomBlurRadiusPx = radiusPx;
+        if (mBackgroundBlurDrawable != null) {
+            mBackgroundBlurDrawable.setBlurRadius(effectiveBlurRadiusPx());
+            invalidate();
         }
     }
 

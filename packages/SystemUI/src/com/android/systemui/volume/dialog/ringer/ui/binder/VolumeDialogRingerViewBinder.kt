@@ -170,8 +170,12 @@ constructor(
         if (viewModel.showBlur) {
             launchTraced("VDRVB#isBlurCurrentlySupported") {
                 windowRootViewBlurInteractor.isBlurCurrentlySupported.collect { supported ->
+                    val effectiveBlur =
+                        supported &&
+                            com.android.systemui.statusbar.SurfaceBlurSettings
+                                .getVolumeBlurIntensity() > 0
                     if (view.isAttachedToWindow) {
-                        if (supported) {
+                        if (effectiveBlur) {
                             startEarlyWakeup()
                         } else {
                             endEarlyWakeup()
@@ -181,6 +185,23 @@ constructor(
                     volumeDialogBackgroundView.setIsBlurSupported(supported)
                     ringerBackgroundView.setIsBlurSupported(supported)
                 }
+            }
+
+            val volumeBlurListener = Runnable {
+                view.post {
+                    if (!view.isAttachedToWindow) return@post
+                    val supported = windowRootViewBlurInteractor.isBlurCurrentlySupported.value
+                    volumeDialogBackgroundView.setIsBlurSupported(supported)
+                    ringerBackgroundView.setIsBlurSupported(supported)
+                }
+            }
+            com.android.systemui.statusbar.SurfaceBlurSettings.addVolumeBlurListener(
+                volumeBlurListener
+            )
+            coroutineContext.job.invokeOnCompletion {
+                com.android.systemui.statusbar.SurfaceBlurSettings.removeVolumeBlurListener(
+                    volumeBlurListener
+                )
             }
 
             view.addOnAttachStateChangeListener(onAttachStateChangeListener)
@@ -377,15 +398,18 @@ constructor(
     private fun View.setIsBlurSupported(supported: Boolean) {
         if (viewModel.showBlur) {
             val layers = (background as LayerDrawable)
-            (layers.getDrawable(0) as BackgroundBlurDrawable).setBlurRadius(
-                if (supported) {
-                    context.resources.getDimensionPixelSize(
-                        R.dimen.volume_dialog_background_surface_blur_radius
-                    )
-                } else {
-                    0
-                }
+            val baseRadius = context.resources.getDimensionPixelSize(
+                R.dimen.volume_dialog_background_surface_blur_radius
             )
+            val radius = if (supported) {
+                com.android.systemui.statusbar.SurfaceBlurSettings.scaleRadius(
+                    baseRadius,
+                    com.android.systemui.statusbar.SurfaceBlurSettings.getVolumeBlurIntensity(),
+                )
+            } else {
+                0
+            }
+            (layers.getDrawable(0) as BackgroundBlurDrawable).setBlurRadius(radius)
             (layers.getDrawable(1) as GradientDrawable).setBlurFallbackColor(context, supported)
         }
     }

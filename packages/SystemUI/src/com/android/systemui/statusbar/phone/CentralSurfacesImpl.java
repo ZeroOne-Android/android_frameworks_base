@@ -864,6 +864,8 @@ public class CentralSurfacesImpl implements CoreStartable, CentralSurfaces,
         contentObserver.onChange(true, blurIntensity);
         com.android.systemui.statusbar.notification.row.HeadsUpBlurSetting.observe(
                 mContext.getContentResolver());
+        com.android.systemui.statusbar.SurfaceBlurSettings.observe(
+                mContext.getContentResolver());
 
         ContentObserver brightnessControlObserver = new ContentObserver(null) {
             @Override

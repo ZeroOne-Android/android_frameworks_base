@@ -22,6 +22,7 @@ import android.graphics.Color
 import android.os.UserHandle
 import com.android.internal.graphics.ColorUtils
 import com.android.systemui.res.R
+import com.android.systemui.statusbar.SurfaceBlurSettings
 import lineageos.providers.LineageSettings
 
 object ShadeColors {
@@ -36,7 +37,7 @@ object ShadeColors {
     @JvmStatic
     fun shadePanel(context: Context, blurSupported: Boolean, withScrim: Boolean): Int {
         return if (blurSupported) {
-            if (withScrim) {
+            val base = if (withScrim) {
                 ColorUtils.compositeColors(
                     shadePanelStandard(context),
                     shadePanelScrimBehind(context),
@@ -44,6 +45,7 @@ object ShadeColors {
             } else {
                 shadePanelStandard(context)
             }
+            SurfaceBlurSettings.applyOpacity(base, SurfaceBlurSettings.getShadeOpacity())
         } else {
             shadePanelFallback(context)
         }
