@@ -101,10 +101,11 @@ constructor(
         job = scope.launch {
             settingsRepo.settingsFlow.collect { settings ->
                 currentSettings = settings
-                applySettingsToView(edgeLightView, settings)
                 if (!settings.isEnabled) {
                     edgeLightView.pulseRunning = false
                     edgeLightView.visible = false
+                } else {
+                    applySettingsToView(edgeLightView, settings)
                 }
                 if (!settings.inGameEnabled) {
                     stopInGameOverlay()
@@ -126,10 +127,11 @@ constructor(
     }
 
     private fun updateView() {
-        applySettingsToView(edgeLightView, currentSettings)
         if (!currentSettings.isEnabled) {
             edgeLightView.pulseRunning = false
             edgeLightView.visible = false
+        } else {
+            applySettingsToView(edgeLightView, currentSettings)
         }
     }
 

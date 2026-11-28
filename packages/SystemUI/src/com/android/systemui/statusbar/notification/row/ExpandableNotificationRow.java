@@ -4357,8 +4357,12 @@ public class ExpandableNotificationRow extends ActivatableNotificationView
 
     private boolean mHeadsUpCustomRadiusApplied;
 
+    private boolean isHeadsUpOrPinned() {
+        return isHeadsUpState() || (mPinnedStatus != null && mPinnedStatus.isPinned());
+    }
+
     private void updateHeadsUpCornerRadius() {
-        final boolean shouldApply = (isHeadsUpState() || isPinned())
+        final boolean shouldApply = isHeadsUpOrPinned()
                 && SurfaceBlurSettings.getHeadsUpCornerRadiusDp() >= 0;
         if (shouldApply || mHeadsUpCustomRadiusApplied) {
             mHeadsUpCustomRadiusApplied = shouldApply;
@@ -4369,11 +4373,9 @@ public class ExpandableNotificationRow extends ActivatableNotificationView
 
     @Override
     float calculateMaxRadius() {
-        if (isHeadsUpState() || isPinned()) {
-            final int customDp = SurfaceBlurSettings.getHeadsUpCornerRadiusDp();
-            if (customDp >= 0) {
-                return customDp * getResources().getDisplayMetrics().density;
-            }
+        final int customDp = SurfaceBlurSettings.getHeadsUpCornerRadiusDp();
+        if (customDp >= 0 && isHeadsUpOrPinned()) {
+            return customDp * getResources().getDisplayMetrics().density;
         }
         float radius = super.calculateMaxRadius();
         if (isBundle()) {

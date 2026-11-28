@@ -8,6 +8,8 @@ package com.android.systemui.statusbar;
 import android.content.ContentResolver;
 import android.database.ContentObserver;
 import android.net.Uri;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.UserHandle;
 import android.provider.Settings;
 
@@ -107,7 +109,7 @@ public final class SurfaceBlurSettings {
         Uri volumeBlurUri = Settings.System.getUriFor(Settings.System.VOLUME_BLUR_INTENSITY);
         Uri volumeOpacityUri = Settings.System.getUriFor(Settings.System.VOLUME_BLUR_OPACITY);
 
-        ContentObserver observer = new ContentObserver(null) {
+        ContentObserver observer = new ContentObserver(new Handler(Looper.getMainLooper())) {
             @Override
             public void onChange(boolean selfChange, Uri uri) {
                 boolean notifyShade = false;
