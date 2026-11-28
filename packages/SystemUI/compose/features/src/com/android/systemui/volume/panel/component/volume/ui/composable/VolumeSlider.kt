@@ -48,6 +48,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import com.android.compose.PlatformSliderColors
+import com.android.systemui.brightness.ui.compose.QsSliderThumb
+import com.android.systemui.brightness.ui.compose.qsSliderThumbGap
 import com.android.systemui.common.shared.colors.SystemUISliderColors
 import com.android.systemui.common.ui.compose.Icon
 import com.android.systemui.compose.modifiers.sysuiResTag
@@ -80,6 +82,7 @@ fun VolumeSlider(
     dimensions: VolumeSliderDimensions = VolumeSliderDimensions.Defaults,
     materialSliderColors: SliderColors = SystemUISliderColors.Defaults,
     trackCornerSize: Dp = SliderTrackRoundedCorner,
+    thumbShape: Int = 0,
     hapticOnExternalChange: Boolean = true,
 ) {
     val gradient = rememberVolumeSliderGradient(isVertical = false)
@@ -180,15 +183,18 @@ fun VolumeSlider(
                                     }
                                 },
                             trackCornerSize = trackCornerSize,
+                            thumbTrackGapSize = qsSliderThumbGap(thumbShape),
                         )
                     },
-                    thumb = { sliderState, interactionSource ->
-                        SliderDefaults.Thumb(
-                            sliderState = sliderState,
+                    thumb = { _, interactionSource ->
+                        QsSliderThumb(
+                            thumbShape = thumbShape,
                             interactionSource = interactionSource,
                             enabled = state.isEnabled,
                             colors = trackAndThumbColors,
-                            thumbSize = DpSize(dimensions.thumbWidth, dimensions.thumbHeight),
+                            trackHeight = dimensions.trackHeight,
+                            thumbWidth = dimensions.thumbWidth,
+                            thumbHeight = dimensions.thumbHeight,
                         )
                     },
                     haptics =

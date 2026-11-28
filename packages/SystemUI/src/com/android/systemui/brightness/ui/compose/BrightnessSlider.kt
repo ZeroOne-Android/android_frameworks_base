@@ -30,6 +30,7 @@ import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.interaction.DragInteraction
@@ -51,6 +52,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderColors
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -161,7 +163,15 @@ fun BrightnessSlider(
         rememberSystemIntSetting(Settings.System.QS_BRIGHTNESS_SLIDER_HAPTIC, 1) != 0
 
     val shapeMode = rememberSliderShapeMode()
-    val trackCornerDp: Dp = qsSliderTrackCornerSize(shapeMode)
+    val thicknessMode = rememberQsSliderThickness()
+    val thumbShapeMode = rememberQsSliderThumbShape()
+    val effectiveTrackHeight = qsSliderTrackHeight(thicknessMode, dimensions.trackHeight)
+    val effectiveThumbHeight = qsSliderThumbHeight(thicknessMode, dimensions.thumbHeight)
+    val effectiveIconDp = qsSliderIconSize(thicknessMode, dimensions.iconSize.width)
+    val effectiveIconSize = DpSize(effectiveIconDp, effectiveIconDp)
+    val thumbGap = qsSliderThumbGap(thumbShapeMode)
+    val trackCornerDp: Dp =
+        qsSliderTrackCornerSize(shapeMode).coerceAtMost(effectiveTrackHeight / 2f)
 
     var value by remember(gammaValue) { mutableIntStateOf(gammaValue) }
     val animatedValue by
@@ -229,10 +239,10 @@ fun BrightnessSlider(
             }
         }
     val activeIconColor = colors.activeTickColor
-    val iconSize = dimensions.iconSize
+    val iconSize = effectiveIconSize
     val inactiveIconColor = colors.inactiveTickColor
     // Offset from the right
-    val trackIcon: DrawScope.(Offset, Color, Float) -> Unit = remember {
+    val trackIcon: DrawScope.(Offset, Color, Float) -> Unit = remember(iconSize) {
         { offset, color, alpha ->
             val rtl = layoutDirection == LayoutDirection.Rtl
             scale(if (rtl) -1f else 1f, 1f) {
@@ -339,11 +349,14 @@ fun BrightnessSlider(
                 },
         interactionSource = interactionSource,
         thumb = {
-            SliderDefaults.Thumb(
+            QsSliderThumb(
+                thumbShape = thumbShapeMode,
                 interactionSource = interactionSource,
                 enabled = enabled,
-                thumbSize = DpSize(dimensions.thumbWidth, dimensions.thumbHeight),
                 colors = colors,
+                trackHeight = effectiveTrackHeight,
+                thumbWidth = dimensions.thumbWidth,
+                thumbHeight = effectiveThumbHeight,
             )
         },
         track = { sliderState ->
@@ -383,12 +396,12 @@ fun BrightnessSlider(
                             iconInactiveAlphaAnimatable.value exportAs
                                 BrightnessSliderMotionTestKeys.InactiveIconAlpha
                         }
-                        .height(dimensions.trackHeight)
+                        .height(effectiveTrackHeight)
                         .drawWithContent {
                             val yOffset = size.height / 2 - iconSize.toSize().height / 2
                             val trackCornerPx = trackCornerDp.toPx()
                             val sliderFraction = sliderState.coercedValueAsFraction
-                            val gapPx = ThumbTrackGapSize.toPx()
+                            val gapPx = thumbGap.toPx()
                             val activeTrackStart = 0f
                             val activeTrackEnd =
                                 (size.width * sliderFraction - gapPx).coerceIn(0f, size.width)
@@ -456,7 +469,7 @@ fun BrightnessSlider(
                 trackCornerSize = trackCornerDp,
                 trackInsideCornerSize = 2.dp,
                 drawStopIndicator = null,
-                thumbTrackGapSize = ThumbTrackGapSize,
+                thumbTrackGapSize = thumbGap,
                 colors = colors,
             )
         },
@@ -468,7 +481,7 @@ fun BrightnessSlider(
                 autoMode = autoMode,
                 hapticsEnabled = hapticsEnabled,
                 onIconClick = onIconClick,
-                size = dimensions.trackHeight,
+                size = effectiveTrackHeight,
                 gradientBrush = gradientBrush,
                 gradientStartColor = gradient?.startColor,
                 gradientEndColor = gradient?.endColor,
@@ -531,6 +544,99 @@ fun qsSliderButtonShape(shapeMode: Int): Shape =
         3 -> RoundedCornerShape(0.dp)
         else -> CircleShape
     }
+
+/**
+ * Reads and observes [Settings.System.QS_SLIDER_THICKNESS]:
+ * - 0 = normal (default 40dp track)
+ * - 1 = thin (28dp track)
+ * - 2 = thick (52dp track)
+ */
+@Composable
+fun rememberQsSliderThickness(): Int {
+    return rememberSystemIntSetting(Settings.System.QS_SLIDER_THICKNESS, 0)
+}
+
+/**
+ * Reads and observes [Settings.System.QS_SLIDER_THUMB_SHAPE]:
+ * - 0 = bar (default vertical handle)
+ * - 1 = circle
+ * - 2 = pill (wide rounded handle)
+ * - 3 = hidden (seamless track)
+ */
+@Composable
+fun rememberQsSliderThumbShape(): Int {
+    return rememberSystemIntSetting(Settings.System.QS_SLIDER_THUMB_SHAPE, 0)
+}
+
+fun qsSliderTrackHeight(thicknessMode: Int, defaultHeight: Dp): Dp =
+    when (thicknessMode) {
+        1 -> 28.dp
+        2 -> 52.dp
+        else -> defaultHeight
+    }
+
+fun qsSliderThumbHeight(thicknessMode: Int, defaultHeight: Dp): Dp =
+    when (thicknessMode) {
+        1 -> 38.dp
+        2 -> 60.dp
+        else -> defaultHeight
+    }
+
+fun qsSliderIconSize(thicknessMode: Int, defaultSize: Dp): Dp =
+    when (thicknessMode) {
+        1 -> 18.dp
+        2 -> 28.dp
+        else -> defaultSize
+    }
+
+fun qsSliderThumbGap(thumbShape: Int): Dp =
+    when (thumbShape) {
+        3 -> 0.dp
+        1 -> 4.dp
+        else -> InternalDimensions.ThumbTrackGapSize
+    }
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun QsSliderThumb(
+    thumbShape: Int,
+    interactionSource: MutableInteractionSource,
+    enabled: Boolean,
+    colors: SliderColors,
+    trackHeight: Dp,
+    thumbWidth: Dp,
+    thumbHeight: Dp,
+) {
+    when (thumbShape) {
+        3 -> Spacer(modifier = Modifier.size(0.dp))
+        1 -> {
+            val circleSize = (trackHeight * 0.65f).coerceIn(20.dp, 30.dp)
+            val fill = if (enabled) colors.thumbColor else colors.disabledThumbColor
+            Box(
+                modifier =
+                    Modifier.size(circleSize)
+                        .background(fill, CircleShape)
+                        .border(2.dp, MaterialTheme.colorScheme.surfaceContainer, CircleShape)
+            )
+        }
+        2 -> {
+            SliderDefaults.Thumb(
+                interactionSource = interactionSource,
+                enabled = enabled,
+                thumbSize = DpSize(10.dp, (trackHeight + 6.dp).coerceAtLeast(34.dp)),
+                colors = colors,
+            )
+        }
+        else -> {
+            SliderDefaults.Thumb(
+                interactionSource = interactionSource,
+                enabled = enabled,
+                thumbSize = DpSize(thumbWidth, thumbHeight),
+                colors = colors,
+            )
+        }
+    }
+}
 
 private fun readShowAutoBrightness(cr: ContentResolver): Boolean =
     try {
@@ -627,7 +733,10 @@ fun BrightnessSliderContainer(
     var enabled by remember { mutableStateOf(false) }
 
     val shapeMode = rememberSliderShapeMode()
-    val trackCornerDp: Dp = qsSliderTrackCornerSize(shapeMode)
+    val thicknessMode = rememberQsSliderThickness()
+    val effectiveTrackHeight = qsSliderTrackHeight(thicknessMode, dimensions.trackHeight)
+    val trackCornerDp: Dp =
+        qsSliderTrackCornerSize(shapeMode).coerceAtMost(effectiveTrackHeight / 2f)
     val bgCornerDp: Dp =
         when (shapeMode) {
             1 -> 50.dp /* Circle */

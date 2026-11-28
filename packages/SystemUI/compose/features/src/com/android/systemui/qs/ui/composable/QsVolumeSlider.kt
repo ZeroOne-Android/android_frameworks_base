@@ -28,7 +28,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.android.compose.PlatformSliderDefaults
 import com.android.compose.modifiers.thenIf
 import com.android.systemui.brightness.ui.compose.qsSliderButtonShape
+import com.android.systemui.brightness.ui.compose.qsSliderIconSize
+import com.android.systemui.brightness.ui.compose.qsSliderThumbHeight
 import com.android.systemui.brightness.ui.compose.qsSliderTrackCornerSize
+import com.android.systemui.brightness.ui.compose.qsSliderTrackHeight
+import com.android.systemui.brightness.ui.compose.rememberQsSliderThickness
+import com.android.systemui.brightness.ui.compose.rememberQsSliderThumbShape
 import com.android.systemui.brightness.ui.compose.rememberSliderShapeMode
 import com.android.systemui.qs.ui.compose.rememberContrastColorOn
 import com.android.systemui.qs.ui.viewmodel.QuickSettingsContainerViewModel
@@ -58,7 +63,16 @@ fun QsVolumeSliderRow(
 ) {
     val volumeSliderState by viewModel.slider.collectAsStateWithLifecycle()
     val shapeMode = rememberSliderShapeMode()
-    val trackCornerSize = qsSliderTrackCornerSize(shapeMode)
+    val thicknessMode = rememberQsSliderThickness()
+    val thumbShapeMode = rememberQsSliderThumbShape()
+    val effectiveTrackHeight = qsSliderTrackHeight(thicknessMode, dimensions.trackHeight)
+    val effectiveDimensions =
+        dimensions.copy(
+            iconSize = qsSliderIconSize(thicknessMode, dimensions.iconSize),
+            thumbHeight = qsSliderThumbHeight(thicknessMode, dimensions.thumbHeight),
+            trackHeight = effectiveTrackHeight,
+        )
+    val trackCornerSize = qsSliderTrackCornerSize(shapeMode).coerceAtMost(effectiveTrackHeight / 2f)
     val buttonShape = qsSliderButtonShape(shapeMode)
     val gradient = rememberVolumeSliderGradient(isVertical = false)
     val overflowContrastSample = gradient?.mid ?: Color.Transparent
@@ -81,8 +95,9 @@ fun QsVolumeSliderRow(
             onIconTapped = { viewModel.toggleMuted(volumeSliderState) },
             sliderColors = PlatformSliderDefaults.defaultPlatformSliderColors(),
             hapticsViewModelFactory = viewModel.getSliderHapticsViewModelFactory(),
-            dimensions = dimensions,
+            dimensions = effectiveDimensions,
             trackCornerSize = trackCornerSize,
+            thumbShape = thumbShapeMode,
             // This slider stays at the last level it drew. Opening Quick Settings animates
             // it to the current level, and that catch-up should not vibrate.
             hapticOnExternalChange = false,
@@ -90,7 +105,7 @@ fun QsVolumeSliderRow(
         Spacer(Modifier.width(8.dp))
         IconButton(
             modifier =
-                Modifier.size(dimensions.trackHeight)
+                Modifier.size(effectiveTrackHeight)
                     .thenIf(gradient != null) {
                         Modifier.background(requireNotNull(gradient).brush, buttonShape)
                     },
