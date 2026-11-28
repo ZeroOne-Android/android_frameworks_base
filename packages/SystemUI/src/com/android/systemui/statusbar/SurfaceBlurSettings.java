@@ -23,10 +23,12 @@ public final class SurfaceBlurSettings {
 
     public static final int DEFAULT_INTENSITY = 100;
     public static final int DEFAULT_OPACITY = -1;
+    public static final int DEFAULT_CORNER_RADIUS_DP = -1;
 
     private static volatile int sShadeOpacity = DEFAULT_OPACITY;
     private static volatile int sHeadsUpBlurIntensity = DEFAULT_INTENSITY;
     private static volatile int sHeadsUpOpacity = DEFAULT_OPACITY;
+    private static volatile int sHeadsUpCornerRadiusDp = DEFAULT_CORNER_RADIUS_DP;
     private static volatile int sVolumeBlurIntensity = DEFAULT_INTENSITY;
     private static volatile int sVolumeOpacity = DEFAULT_OPACITY;
 
@@ -47,6 +49,10 @@ public final class SurfaceBlurSettings {
 
     public static int getHeadsUpOpacity() {
         return sHeadsUpOpacity;
+    }
+
+    public static int getHeadsUpCornerRadiusDp() {
+        return sHeadsUpCornerRadiusDp;
     }
 
     public static int getVolumeBlurIntensity() {
@@ -97,6 +103,7 @@ public final class SurfaceBlurSettings {
         Uri shadeOpacityUri = Settings.System.getUriFor(Settings.System.SHADE_BLUR_OPACITY);
         Uri headsUpBlurUri = Settings.System.getUriFor(Settings.System.HEADS_UP_BLUR_INTENSITY);
         Uri headsUpOpacityUri = Settings.System.getUriFor(Settings.System.HEADS_UP_BLUR_OPACITY);
+        Uri headsUpCornerUri = Settings.System.getUriFor(Settings.System.HEADS_UP_CORNER_RADIUS);
         Uri volumeBlurUri = Settings.System.getUriFor(Settings.System.VOLUME_BLUR_INTENSITY);
         Uri volumeOpacityUri = Settings.System.getUriFor(Settings.System.VOLUME_BLUR_OPACITY);
 
@@ -124,6 +131,11 @@ public final class SurfaceBlurSettings {
                     sHeadsUpOpacity = clampOpacity(Settings.System.getIntForUser(
                             resolver, Settings.System.HEADS_UP_BLUR_OPACITY,
                             DEFAULT_OPACITY, UserHandle.USER_CURRENT));
+                }
+                if (uri == null || uri.equals(headsUpCornerUri)) {
+                    sHeadsUpCornerRadiusDp = clampCornerRadiusDp(Settings.System.getIntForUser(
+                            resolver, Settings.System.HEADS_UP_CORNER_RADIUS,
+                            DEFAULT_CORNER_RADIUS_DP, UserHandle.USER_CURRENT));
                 }
                 if (uri == null || uri.equals(volumeBlurUri)) {
                     int val = clampIntensity(Settings.System.getIntForUser(
@@ -160,6 +172,7 @@ public final class SurfaceBlurSettings {
         resolver.registerContentObserver(shadeOpacityUri, false, observer, UserHandle.USER_ALL);
         resolver.registerContentObserver(headsUpBlurUri, false, observer, UserHandle.USER_ALL);
         resolver.registerContentObserver(headsUpOpacityUri, false, observer, UserHandle.USER_ALL);
+        resolver.registerContentObserver(headsUpCornerUri, false, observer, UserHandle.USER_ALL);
         resolver.registerContentObserver(volumeBlurUri, false, observer, UserHandle.USER_ALL);
         resolver.registerContentObserver(volumeOpacityUri, false, observer, UserHandle.USER_ALL);
         observer.onChange(true, null);
@@ -172,5 +185,10 @@ public final class SurfaceBlurSettings {
     private static int clampOpacity(int value) {
         if (value < 0) return DEFAULT_OPACITY;
         return Math.min(100, value);
+    }
+
+    private static int clampCornerRadiusDp(int value) {
+        if (value < 0) return DEFAULT_CORNER_RADIUS_DP;
+        return Math.min(32, value);
     }
 }

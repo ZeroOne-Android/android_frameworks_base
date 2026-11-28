@@ -53,6 +53,7 @@ class EdgeLightView(context: Context) : FrameLayout(context) {
         }
 
     var animationEffect: String = EFFECT_NONE
+    var onPulseFinished: (() -> Unit)? = null
 
     private val edgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
@@ -172,11 +173,17 @@ class EdgeLightView(context: Context) : FrameLayout(context) {
                 override fun onAnimationEnd(animation: Animator) {
                     visible = false
                     pulseAnimator = null
+                    stopRainbowAnimation()
+                    stopEffectAnimation()
+                    onPulseFinished?.invoke()
                 }
 
                 override fun onAnimationCancel(animation: Animator) {
                     visible = false
                     pulseAnimator = null
+                    stopRainbowAnimation()
+                    stopEffectAnimation()
+                    onPulseFinished?.invoke()
                 }
             })
             repeatCount = 0

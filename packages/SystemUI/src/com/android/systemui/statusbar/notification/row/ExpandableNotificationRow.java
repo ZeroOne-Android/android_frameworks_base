@@ -117,6 +117,7 @@ import com.android.systemui.statusbar.notification.collection.BundleEntryAdapter
 import com.android.systemui.statusbar.notification.collection.EntryAdapter;
 import com.android.systemui.statusbar.notification.collection.NotificationEntry;
 import com.android.systemui.statusbar.notification.collection.provider.NotificationDismissibilityProvider;
+import com.android.systemui.statusbar.SurfaceBlurSettings;
 import com.android.systemui.statusbar.notification.collection.render.GroupExpansionManager;
 import com.android.systemui.statusbar.notification.collection.render.GroupMembershipManager;
 import com.android.systemui.statusbar.notification.headsup.HeadsUpManager;
@@ -963,6 +964,7 @@ public class ExpandableNotificationRow extends ActivatableNotificationView
         if (notificationRowTransparency()) {
             updateHeadsUpBackground();
         }
+        updateHeadsUpCornerRadius();
     }
 
     /**
@@ -1047,6 +1049,7 @@ public class ExpandableNotificationRow extends ActivatableNotificationView
         if (notificationRowTransparency()) {
             updateHeadsUpBackground();
         }
+        updateHeadsUpCornerRadius();
     }
 
     /**
@@ -1316,6 +1319,7 @@ public class ExpandableNotificationRow extends ActivatableNotificationView
         if (notificationRowTransparency()) {
             updateHeadsUpBackground();
         }
+        updateHeadsUpCornerRadius();
         setChronometerRunning(mLastChronometerRunning);
         if (isAboveShelf() != wasAboveShelf) {
             mAboveShelfChangedListener.onAboveShelfStateChanged(!wasAboveShelf);
@@ -1873,6 +1877,7 @@ public class ExpandableNotificationRow extends ActivatableNotificationView
         if (notificationRowTransparency()) {
             updateHeadsUpBackground();
         }
+        updateHeadsUpCornerRadius();
     }
 
     public void setHeadsUpAnimatingAwayListener(Consumer<Boolean> listener) {
@@ -4350,8 +4355,26 @@ public class ExpandableNotificationRow extends ActivatableNotificationView
         return super.getCustomClipPath(child);
     }
 
+    private boolean mHeadsUpCustomRadiusApplied;
+
+    private void updateHeadsUpCornerRadius() {
+        final boolean shouldApply = (isHeadsUpState() || isPinned())
+                && SurfaceBlurSettings.getHeadsUpCornerRadiusDp() >= 0;
+        if (shouldApply || mHeadsUpCustomRadiusApplied) {
+            mHeadsUpCustomRadiusApplied = shouldApply;
+            updateMaxRadius();
+            applyRoundnessAndInvalidate();
+        }
+    }
+
     @Override
     float calculateMaxRadius() {
+        if (isHeadsUpState() || isPinned()) {
+            final int customDp = SurfaceBlurSettings.getHeadsUpCornerRadiusDp();
+            if (customDp >= 0) {
+                return customDp * getResources().getDisplayMetrics().density;
+            }
+        }
         float radius = super.calculateMaxRadius();
         if (isBundle()) {
             // Bundle headers may be small enough that the max radius used for the ENR would

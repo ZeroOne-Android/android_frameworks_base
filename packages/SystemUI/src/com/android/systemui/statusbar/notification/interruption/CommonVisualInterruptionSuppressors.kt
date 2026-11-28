@@ -34,6 +34,7 @@ import android.app.NotificationManager.IMPORTANCE_HIGH
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.content.pm.PackageManager.PERMISSION_GRANTED
 import android.database.ContentObserver
@@ -186,6 +187,123 @@ class PeekHeadsUpStoplistSuppressor(
         @Suppress("DEPRECATION")
         val topPackage = activityManager.getRunningTasks(1).firstOrNull()?.topActivity?.packageName
         return topPackage != null && stoplist.contains(topPackage)
+    }
+}
+
+class PeekEdgeLightInGameSuppressor(
+    private val context: Context,
+    private val systemSettings: SystemSettings,
+    @Main private val mainHandler: Handler,
+) : VisualInterruptionFilter(types = setOf(PEEK), reason = REASON) {
+    private val activityManager = context.getSystemService(ActivityManager::class.java)
+    private val packageManager = context.packageManager
+    private val categoryGameCache = HashMap<String, Boolean>()
+
+    @Volatile private var enabled = false
+    @Volatile private var gameList: Set<String> = emptySet()
+    @Volatile private var deniedList: Set<String> = emptySet()
+
+    override fun start() {
+        val observer =
+            object : ContentObserver(mainHandler) {
+                override fun onChange(selfChange: Boolean) {
+                    refresh()
+                }
+            }
+        systemSettings.registerContentObserverForUserAsync(
+            Settings.System.EDGE_LIGHT_IN_GAME,
+            /* notifyForDescendants = */ false,
+            observer,
+            UserHandle.USER_ALL,
+        )
+        systemSettings.registerContentObserverForUserAsync(
+            KEY_GAME_LIST,
+            /* notifyForDescendants = */ false,
+            observer,
+            UserHandle.USER_ALL,
+        )
+        systemSettings.registerContentObserverForUserAsync(
+            KEY_DENIED_LIST,
+            /* notifyForDescendants = */ false,
+            observer,
+            UserHandle.USER_ALL,
+        )
+        refresh()
+    }
+
+    private fun refresh() {
+        enabled =
+            systemSettings.getIntForUser(
+                Settings.System.EDGE_LIGHT_IN_GAME,
+                0,
+                UserHandle.USER_CURRENT,
+            ) == 1
+        gameList = parseGameList(systemSettings.getStringForUser(KEY_GAME_LIST, UserHandle.USER_CURRENT))
+        deniedList = parseDeniedList(systemSettings.getStringForUser(KEY_DENIED_LIST, UserHandle.USER_CURRENT))
+    }
+
+    override fun shouldSuppress(entry: NotificationEntry): Boolean {
+        if (!enabled || activityManager == null) {
+            return false
+        }
+        val notification = entry.sbn.notification
+        if (notification.fullScreenIntent != null) {
+            return false
+        }
+        val category = notification.category
+        if (
+            category == CATEGORY_CALL ||
+                category == CATEGORY_ALARM ||
+                category == CATEGORY_CAR_EMERGENCY ||
+                isDialerApp(entry.sbn.packageName)
+        ) {
+            return false
+        }
+        @Suppress("DEPRECATION")
+        val topPackage = activityManager.getRunningTasks(1).firstOrNull()?.topActivity?.packageName
+        if (topPackage.isNullOrEmpty() || topPackage == entry.sbn.packageName) {
+            return false
+        }
+        return isGamePackage(topPackage)
+    }
+
+    private fun isGamePackage(pkg: String): Boolean {
+        if (deniedList.contains(pkg)) return false
+        if (gameList.contains(pkg)) return true
+        return categoryGameCache.getOrPut(pkg) {
+            try {
+                packageManager.getApplicationInfo(pkg, 0).category == ApplicationInfo.CATEGORY_GAME
+            } catch (_: Throwable) {
+                false
+            }
+        }
+    }
+
+    companion object {
+        const val REASON = "edge lighting in game"
+        private const val KEY_GAME_LIST = "gamespace_game_list"
+        private const val KEY_DENIED_LIST = "gamespace_denied_list"
+
+        private fun parseGameList(raw: String?): Set<String> {
+            if (raw.isNullOrEmpty()) return emptySet()
+            val result = HashSet<String>()
+            for (entry in raw.split(';')) {
+                val eq = entry.indexOf('=')
+                val pkg = (if (eq > 0) entry.substring(0, eq) else entry).trim()
+                if (pkg.isNotEmpty()) result.add(pkg)
+            }
+            return result
+        }
+
+        private fun parseDeniedList(raw: String?): Set<String> {
+            if (raw.isNullOrEmpty()) return emptySet()
+            val result = HashSet<String>()
+            for (entry in raw.split(';')) {
+                val pkg = entry.trim()
+                if (pkg.isNotEmpty()) result.add(pkg)
+            }
+            return result
+        }
     }
 }
 

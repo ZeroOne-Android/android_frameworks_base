@@ -30,6 +30,7 @@ import kotlinx.coroutines.flow.combine
 
 data class EdgeLightSettings(
     val isEnabled: Boolean,
+    val inGameEnabled: Boolean,
     val colorMode: String,
     val customColor: Int,
     val pulseCount: Int,
@@ -46,6 +47,7 @@ class EdgeLightSettingsRepository(context: Context) {
 
     val settingsFlow: Flow<EdgeLightSettings> = combine(
         observeSettingInt(SETTING_ENABLED, 0),
+        observeSettingInt(SETTING_IN_GAME, 0),
         observeSettingString(SETTING_COLOR_MODE, "accent"),
         observeSettingInt(SETTING_CUSTOM_COLOR, DEFAULT_CUSTOM_COLOR),
         observeSettingInt(SETTING_PULSE_COUNT, 3),
@@ -54,20 +56,31 @@ class EdgeLightSettingsRepository(context: Context) {
         observeSettingString(SETTING_ANIMATION_EFFECT, "none")
     ) { flows: Array<Any?> ->
         val enabled = flows[0] as Int
-        val mode = flows[1] as String
-        val color = flows[2] as Int
-        val pulses = flows[3] as Int
-        val width = flows[4] as Int
-        val style = flows[5] as String
-        val effect = flows[6] as String
+        val inGame = flows[1] as Int
+        val mode = flows[2] as String
+        val color = flows[3] as Int
+        val pulses = flows[4] as Int
+        val width = flows[5] as Int
+        val style = flows[6] as String
+        val effect = flows[7] as String
 
         val pulsesClamped = pulses.coerceIn(1, 5)
         val widthClamped = width.coerceIn(2, 32)
-        EdgeLightSettings(enabled == 1, mode, color, pulsesClamped, widthClamped, style, effect)
+        EdgeLightSettings(
+            enabled == 1,
+            inGame == 1,
+            mode,
+            color,
+            pulsesClamped,
+            widthClamped,
+            style,
+            effect
+        )
     }.distinctUntilChanged()
 
     fun currentSettings(): EdgeLightSettings = EdgeLightSettings(
         isEnabled = Settings.System.getIntForUser(resolver, SETTING_ENABLED, 0, UserHandle.USER_CURRENT) == 1,
+        inGameEnabled = Settings.System.getIntForUser(resolver, SETTING_IN_GAME, 0, UserHandle.USER_CURRENT) == 1,
         colorMode = Settings.System.getStringForUser(resolver, SETTING_COLOR_MODE, UserHandle.USER_CURRENT) ?: "accent",
         customColor = Settings.System.getIntForUser(resolver, SETTING_CUSTOM_COLOR, DEFAULT_CUSTOM_COLOR, UserHandle.USER_CURRENT),
         pulseCount = Settings.System.getIntForUser(resolver, SETTING_PULSE_COUNT, 3, UserHandle.USER_CURRENT),
@@ -102,6 +115,7 @@ class EdgeLightSettingsRepository(context: Context) {
 
     companion object {
         private const val SETTING_ENABLED = Settings.System.EDGE_LIGHT_ENABLED
+        private const val SETTING_IN_GAME = Settings.System.EDGE_LIGHT_IN_GAME
         private const val SETTING_COLOR_MODE = Settings.System.EDGE_LIGHT_COLOR_MODE
         private const val SETTING_CUSTOM_COLOR = Settings.System.EDGE_LIGHT_CUSTOM_COLOR
         private const val SETTING_PULSE_COUNT = Settings.System.EDGE_LIGHT_PULSE_COUNT

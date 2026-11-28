@@ -27,6 +27,7 @@ import com.android.internal.annotations.VisibleForTesting
 import com.android.internal.logging.UiEventLogger
 import com.android.internal.logging.UiEventLogger.UiEventEnum
 import com.android.systemui.dagger.qualifiers.Main
+import com.android.systemui.edgelight.EdgeLightViewController
 import com.android.systemui.plugins.statusbar.StatusBarStateController
 import com.android.systemui.settings.UserTracker
 import com.android.systemui.shade.ShadeDisplayAware
@@ -198,6 +199,7 @@ constructor(
                 deviceProvisioningInteractor,
             )
         )
+        addFilter(PeekEdgeLightInGameSuppressor(context, systemSettings, mainHandler))
         avalancheProvider.register()
         started = true
     }
@@ -249,7 +251,15 @@ constructor(
             return if (statusBarStateController.isDozing) {
                     makeLoggablePulseDecision(entry).also { logDecision(PULSE, entry, it) }
                 } else {
-                    makeLoggablePeekDecision(entry).also { logDecision(PEEK, entry, it) }
+                    makeLoggablePeekDecision(entry).also {
+                        logDecision(PEEK, entry, it)
+                        if (
+                            !it.decision.shouldInterrupt &&
+                                it.decision.logReason == PeekEdgeLightInGameSuppressor.REASON
+                        ) {
+                            EdgeLightViewController.triggerInGamePulse(entry.sbn)
+                        }
+                    }
                 }
                 .decision
         }

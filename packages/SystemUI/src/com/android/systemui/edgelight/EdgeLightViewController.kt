@@ -19,8 +19,10 @@ import android.app.Notification
 import android.app.WallpaperManager
 import android.content.Context
 import android.graphics.Color
+import android.graphics.PixelFormat
 import android.service.notification.NotificationListenerService.RankingMap
 import android.service.notification.StatusBarNotification
+import android.view.WindowManager
 import android.widget.FrameLayout
 
 import com.android.settingslib.Utils
@@ -48,8 +50,11 @@ constructor(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     private val wallpaperManager = context.getSystemService(WallpaperManager::class.java)!!
+    private val windowManager = context.getSystemService(WindowManager::class.java)
 
     private var currentSettings = settingsRepo.currentSettings()
+    private var inGameOverlayView: EdgeLightView? = null
+    private var inGameOverlayAttached = false
 
     private var job: Job? = null
 
@@ -65,71 +70,173 @@ constructor(
         INSTANCE = this
 
         ScrimUtils.get().addListener(this)
-        updateView()
+        observeSettings()
     }
 
     fun getEdgeLightView(): FrameLayout = edgeLightView
 
-    private fun getColor(): Int =
+    private fun resolveNotificationColor(sbn: StatusBarNotification?): Int {
+        val notifColor = sbn?.notification?.color ?: Color.TRANSPARENT
+        val accent = Utils.getColorAccentDefaultColor(context)
+        return when {
+            notifColor == Color.TRANSPARENT || notifColor == 0 -> accent
+            ContrastColorUtil.isColorDark(notifColor) -> accent
+            else -> notifColor
+        }
+    }
+
+    private fun getColor(sbn: StatusBarNotification? = null): Int =
         when (currentSettings.colorMode) {
             COLOR_MODE_ACCENT -> Utils.getColorAccentDefaultColor(context)
             COLOR_MODE_CUSTOM -> currentSettings.customColor
             COLOR_MODE_WALLPAPER -> wallpaperManager.getWallpaperColors(WallpaperManager.FLAG_SYSTEM)
                     ?.primaryColor?.toArgb() ?: Utils.getColorAccentDefaultColor(context)
-            COLOR_MODE_NOTIFICATION -> lastNotifColor
+            COLOR_MODE_NOTIFICATION -> if (sbn != null) resolveNotificationColor(sbn) else lastNotifColor
             COLOR_MODE_RAINBOW -> EdgeLightView.COLOR_RAINBOW
             else -> Utils.getColorAccentDefaultColor(context)
         }
 
-    private fun updateView() {
+    private fun observeSettings() {
         job?.cancel()
         job = scope.launch {
-            currentSettings = settingsRepo.settingsFlow.first()
-            if (!currentSettings.isEnabled) {
-                edgeLightView.pulseRunning = false
-                edgeLightView.visible = false
-            } else {
-                edgeLightView.paintColor = getColor()
-                edgeLightView.userPulseCount = currentSettings.pulseCount
-                edgeLightView.userStrokeWidth = currentSettings.strokeWidth
-                edgeLightView.edgeStyle = currentSettings.edgeStyle
-                edgeLightView.animationEffect = currentSettings.animationEffect
+            settingsRepo.settingsFlow.collect { settings ->
+                currentSettings = settings
+                applySettingsToView(edgeLightView, settings)
+                if (!settings.isEnabled) {
+                    edgeLightView.pulseRunning = false
+                    edgeLightView.visible = false
+                }
+                if (!settings.inGameEnabled) {
+                    stopInGameOverlay()
+                }
             }
         }
+    }
+
+    private fun applySettingsToView(
+        view: EdgeLightView,
+        settings: EdgeLightSettings,
+        sbn: StatusBarNotification? = null,
+    ) {
+        view.paintColor = getColor(sbn)
+        view.userPulseCount = settings.pulseCount
+        view.userStrokeWidth = settings.strokeWidth
+        view.edgeStyle = settings.edgeStyle
+        view.animationEffect = settings.animationEffect
+    }
+
+    private fun updateView() {
+        applySettingsToView(edgeLightView, currentSettings)
+        if (!currentSettings.isEnabled) {
+            edgeLightView.pulseRunning = false
+            edgeLightView.visible = false
+        }
+    }
+
+    private fun isDuplicate(sbn: StatusBarNotification): Boolean {
+        val currentKey = sbn.key
+        val currentText = sbn.notification.extras.getCharSequence(Notification.EXTRA_TEXT)
+        val now = System.currentTimeMillis()
+        if (currentKey == lastNotificationKey &&
+            currentText == lastNotificationText &&
+            (now - lastNotificationTime <= deduplicationWindowMs)
+        ) {
+            return true
+        }
+        lastNotificationKey = currentKey
+        lastNotificationText = currentText
+        lastNotificationTime = now
+        return false
+    }
+
+    private fun triggerInGamePulseInternal(sbn: StatusBarNotification) {
+        scope.launch {
+            if (!currentSettings.inGameEnabled || isDozing) return@launch
+            if (isDuplicate(sbn)) return@launch
+
+            val wm = windowManager ?: return@launch
+            val view = inGameOverlayView ?: EdgeLightView(context).also { created ->
+                created.onPulseFinished = { detachInGameOverlay() }
+                inGameOverlayView = created
+            }
+
+            if (currentSettings.colorMode == COLOR_MODE_NOTIFICATION) {
+                lastNotifColor = resolveNotificationColor(sbn)
+            }
+            applySettingsToView(view, currentSettings, sbn)
+
+            val finishCallback: () -> Unit = { detachInGameOverlay() }
+            if (view.pulseRunning) {
+                view.onPulseFinished = null
+                view.pulseRunning = false
+            }
+            view.onPulseFinished = finishCallback
+
+            if (!inGameOverlayAttached) {
+                val lp = WindowManager.LayoutParams(
+                    WindowManager.LayoutParams.MATCH_PARENT,
+                    WindowManager.LayoutParams.MATCH_PARENT,
+                    WindowManager.LayoutParams.TYPE_NAVIGATION_BAR_PANEL,
+                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                        WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                        WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                        WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+                    PixelFormat.TRANSLUCENT,
+                ).apply {
+                    privateFlags = privateFlags or
+                        WindowManager.LayoutParams.PRIVATE_FLAG_TRUSTED_OVERLAY or
+                        WindowManager.LayoutParams.PRIVATE_FLAG_NO_MOVE_ANIMATION
+                    layoutInDisplayCutoutMode =
+                        WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+                    setFitInsetsTypes(0)
+                    title = "EdgeLightInGame"
+                }
+                try {
+                    wm.addView(view, lp)
+                    inGameOverlayAttached = true
+                } catch (_: Throwable) {
+                    return@launch
+                }
+            }
+
+            view.visible = true
+            view.pulseRunning = true
+        }
+    }
+
+    private fun stopInGameOverlay() {
+        inGameOverlayView?.let { view ->
+            view.pulseRunning = false
+            view.visible = false
+        }
+        detachInGameOverlay()
+    }
+
+    private fun detachInGameOverlay() {
+        val view = inGameOverlayView ?: return
+        if (!inGameOverlayAttached) return
+        inGameOverlayAttached = false
+        try {
+            windowManager?.removeViewImmediate(view)
+        } catch (_: Throwable) {}
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification, rankingMap: RankingMap) {
         if (!currentSettings.isEnabled || !isDozing
                 || currentSettings.colorMode != COLOR_MODE_NOTIFICATION) return
 
-        val currentKey = sbn.key
-        val currentText = sbn.notification.extras.getCharSequence(Notification.EXTRA_TEXT)
-        val now = System.currentTimeMillis()
+        if (isDuplicate(sbn)) return
 
-        if (currentKey == lastNotificationKey &&
-            currentText == lastNotificationText &&
-            (now - lastNotificationTime <= deduplicationWindowMs)) {
-            return
-        }
-
-        lastNotificationKey = currentKey
-        lastNotificationText = currentText
-        lastNotificationTime = now
-
-        val notifColor = sbn?.notification?.color ?: Color.TRANSPARENT
-        val accent = Utils.getColorAccentDefaultColor(context)
-
-        lastNotifColor = when {
-            notifColor == Color.TRANSPARENT || notifColor == 0 -> accent
-            ContrastColorUtil.isColorDark(notifColor) -> accent
-            else -> notifColor
-        }
+        lastNotifColor = resolveNotificationColor(sbn)
         edgeLightView.paintColor = lastNotifColor
     }
 
     override fun onDozingChanged(dozing: Boolean) {
-        if (!currentSettings.isEnabled) return
         isDozing = dozing
+        if (dozing) {
+            stopInGameOverlay()
+        }
+        if (!currentSettings.isEnabled) return
         if (!isDozing) {
             edgeLightView.pulseRunning = false
             edgeLightView.visible = false
@@ -192,6 +299,11 @@ constructor(
             return INSTANCE ?: throw IllegalStateException(
                 "EdgeLightViewController not initialized"
             )
+        }
+
+        @JvmStatic
+        fun triggerInGamePulse(sbn: StatusBarNotification) {
+            INSTANCE?.triggerInGamePulseInternal(sbn)
         }
     }
 }
