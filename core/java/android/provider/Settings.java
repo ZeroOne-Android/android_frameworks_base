@@ -5561,6 +5561,47 @@ public final class Settings {
         public static final String VOLUME_BLUR_OPACITY = "volume_blur_opacity";
 
         /**
+         * Quick Settings slider track thickness style:
+         * 0 = normal (default), 1 = thin, 2 = thick.
+         * @hide
+         */
+        public static final String QS_SLIDER_THICKNESS = "qs_slider_thickness";
+
+        /**
+         * Quick Settings slider thumb shape:
+         * 0 = bar (default), 1 = circle, 2 = pill, 3 = hidden.
+         * @hide
+         */
+        public static final String QS_SLIDER_THUMB_SHAPE = "qs_slider_thumb_shape";
+
+        /**
+         * Hardware volume panel orientation style:
+         * 0 = vertical side panel (default), 1 = horizontal top bar.
+         * @hide
+         */
+        public static final String VOLUME_PANEL_STYLE = "volume_panel_style";
+
+        /**
+         * System window/activity transition animation preset matching ZeroLauncher styles:
+         * "default", "coloros", "ios", "hyperos", "oneui", or "turbo".
+         * @hide
+         */
+        public static final String SYSTEM_ANIMATION_PRESET = "system_animation_preset";
+
+        /**
+         * Custom heads-up notification corner radius in dp (0-32), or -1 for system default.
+         * @hide
+         */
+        public static final String HEADS_UP_CORNER_RADIUS = "heads_up_corner_radius";
+
+        /**
+         * Whether to show edge lighting instead of heads-up notifications while playing games.
+         * 0 = disabled (default), 1 = enabled.
+         * @hide
+         */
+        public static final String EDGE_LIGHT_IN_GAME = "edge_light_in_game";
+
+        /**
          * The user selected min refresh rate in frames per second. If infinite, the user wants
          * the highest possible refresh rate.
          *
