@@ -62,7 +62,7 @@ public class DerpFestTile extends QSTileImpl<State> {
 
     private static final Intent DERPFEST_INTENT = new Intent()
             .setComponent(new ComponentName(DERPFEST_PKG_NAME,
-                "com.android.settings.Settings$DerpFestCustomizationsActivity"));
+                "com.android.settings.Settings$ZeroOneCustomizationsActivity"));
     private static final Intent OTA_INTENT = new Intent()
             .setComponent(new ComponentName(OTA_PKG_NAME,
                 "org.lineageos.updater.UpdatesActivity"));
