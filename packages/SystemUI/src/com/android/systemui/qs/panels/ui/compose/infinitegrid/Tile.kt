@@ -33,6 +33,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.Orientation
@@ -237,6 +238,10 @@ fun ContentScope.Tile(
             )
         val isDualTarget = uiState.handlesToggleClick
         val interactionSource = remember { MutableInteractionSource() }
+        // ZeroOne tile style rim (glass highlight, outline, aurora); classic tiles draw badges.
+        val styleBorder =
+            if (classicStyle) null
+            else QSTileStyles.border(rememberQSTileStyle(), uiState.visualState)
 
         // When a full circle is requested, the outer expandable container is made invisible
         // (transparent, unrounded) and a separate circular clickable is drawn centered within it.
@@ -302,6 +307,10 @@ fun ContentScope.Tile(
                         .then(surfaceRevealModifier)
                         .thenIf(backgroundBrush != null && !wantCircle && !classicStyle) {
                             Modifier.background(requireNotNull(backgroundBrush), outerShape)
+                        }
+                        .thenIf(styleBorder != null && !wantCircle) {
+                            val rim = requireNotNull(styleBorder)
+                            Modifier.border(rim.width, rim.brush, outerShape)
                         }
                         .thenIf(!wantCircle) {
                             Modifier.borderOnFocus(
@@ -404,6 +413,10 @@ fun ContentScope.Tile(
                                                     Modifier.background(animatedColor)
                                                 }
                                             )
+                                            .thenIf(styleBorder != null) {
+                                                val rim = requireNotNull(styleBorder)
+                                                Modifier.border(rim.width, rim.brush, CircleShape)
+                                            }
                                     }
                                     .indication(circleInteraction, LocalIndication.current)
                                     .tileCombinedClickable(
@@ -829,6 +842,13 @@ private object TileDefaults {
 
     @Composable
     fun getColorForState(uiState: TileUiState, iconOnly: Boolean): TileColors {
+        val styled =
+            QSTileStyles.colors(
+                style = rememberQSTileStyle(),
+                visualState = uiState.visualState,
+                dualTarget = uiState.handlesToggleClick && !iconOnly,
+            )
+        if (styled != null) return styled
         return when (uiState.visualState) {
             STATE_ACTIVE -> {
                 if (uiState.handlesToggleClick && !iconOnly) {
