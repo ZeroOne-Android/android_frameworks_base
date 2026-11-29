@@ -78,6 +78,9 @@ static const char PRODUCT_BOOTANIMATION_DARK_FILE[] = "bootanimation-dark.zip";
 static const char PRODUCT_BOOTANIMATION_FILE[] = "bootanimation.zip";
 static const char SYSTEM_BOOTANIMATION_FILE[] = "/system/media/bootanimation.zip";
 static const char APEX_BOOTANIMATION_FILE[] = "/apex/com.android.bootanimation/etc/bootanimation.zip";
+// Boot animation style picked in ZeroOne Customizations, labeled
+// bootanim_system_prop so that Settings may set it and bootanim may read it.
+static const char ZEROONE_BOOTANIM_STYLE_PROP[] = "persist.bootanim.zeroone.style";
 static const char OEM_SHUTDOWNANIMATION_FILE[] = "/oem/media/shutdownanimation.zip";
 static const char PRODUCT_SHUTDOWNANIMATION_FILE[] = "/product/media/shutdownanimation.zip";
 static const char SYSTEM_SHUTDOWNANIMATION_FILE[] = "/system/media/shutdownanimation.zip";
@@ -666,6 +669,20 @@ bool BootAnimation::findBootAnimationFileInternal(const std::vector<std::string>
     return false;
 }
 
+// A style is a short lowercase name: it becomes part of a file path, so
+// nothing that could leave /product/media/ is accepted.
+static bool isValidBootAnimationStyle(const std::string& style) {
+    if (style.empty() || style.size() > 32) {
+        return false;
+    }
+    for (const char c : style) {
+        if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_')) {
+            return false;
+        }
+    }
+    return true;
+}
+
 void BootAnimation::findBootAnimationFile() {
     ATRACE_CALL();
     // Pixel bootloaders pass ro.boot.theme=1 for a dark boot animation and 0
@@ -683,10 +700,22 @@ void BootAnimation::findBootAnimationFile() {
     const std::string productBootanimationFile = PRODUCT_BOOTANIMATION_DIR +
         android::base::GetProperty("ro.product.bootanim.file", playDarkAnim ?
         PRODUCT_BOOTANIMATION_DARK_FILE : PRODUCT_BOOTANIMATION_FILE);
-    static const std::vector<std::string> bootFiles = {
-        APEX_BOOTANIMATION_FILE, productBootanimationFile,
-        OEM_BOOTANIMATION_FILE, SYSTEM_BOOTANIMATION_FILE
-    };
+    std::vector<std::string> bootFiles = { APEX_BOOTANIMATION_FILE };
+    // ZeroOne: the style picked in ZeroOne Customizations plays from
+    // /product/media/bootanimation-<style>[-dark].zip. A missing file, an
+    // unset or "default" style, or a malformed name falls through to the
+    // product animation, so a bad value can never leave boot without one.
+    const std::string style = android::base::GetProperty(ZEROONE_BOOTANIM_STYLE_PROP, "");
+    if (isValidBootAnimationStyle(style) && style != "default") {
+        const std::string stem = std::string(PRODUCT_BOOTANIMATION_DIR) + "bootanimation-" + style;
+        if (playDarkAnim) {
+            bootFiles.push_back(stem + "-dark.zip");
+        }
+        bootFiles.push_back(stem + ".zip");
+    }
+    bootFiles.insert(bootFiles.end(), {
+        productBootanimationFile, OEM_BOOTANIMATION_FILE, SYSTEM_BOOTANIMATION_FILE
+    });
     static const std::vector<std::string> shutdownFiles = {
         PRODUCT_SHUTDOWNANIMATION_FILE, OEM_SHUTDOWNANIMATION_FILE, SYSTEM_SHUTDOWNANIMATION_FILE, ""
     };
