@@ -482,6 +482,7 @@ public class PropImitationHooks {
         // A leading '!' drops the property from lookup and enumeration. The
         // name itself is the custom-ROM signal, so rewriting the value is not
         // enough.
+        props.put("!ro.zeroone.", "1");
         props.put("!ro.derpfest.", "1");
         props.put("!ro.lineage.", "1");
 
