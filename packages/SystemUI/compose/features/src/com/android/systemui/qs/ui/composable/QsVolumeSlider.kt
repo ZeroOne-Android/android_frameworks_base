@@ -35,6 +35,11 @@ import com.android.systemui.brightness.ui.compose.qsSliderTrackHeight
 import com.android.systemui.brightness.ui.compose.rememberQsSliderThickness
 import com.android.systemui.brightness.ui.compose.rememberQsSliderThumbShape
 import com.android.systemui.brightness.ui.compose.rememberSliderShapeMode
+import com.android.systemui.common.shared.colors.SystemUISliderColors
+import com.android.systemui.qs.panels.ui.compose.zeroone.ZeroOneQsPreset
+import com.android.systemui.qs.panels.ui.compose.zeroone.rememberZeroOneCcStyleSpec
+import com.android.systemui.qs.panels.ui.compose.zeroone.rememberZeroOneQsPreset
+import com.android.systemui.qs.panels.ui.compose.zeroone.zeroOneHorizontalSliderCorner
 import com.android.systemui.qs.ui.compose.rememberContrastColorOn
 import com.android.systemui.qs.ui.viewmodel.QuickSettingsContainerViewModel
 import com.android.systemui.res.R
@@ -61,10 +66,14 @@ fun QsVolumeSliderRow(
     modifier: Modifier = Modifier,
     dimensions: VolumeSliderDimensions = VolumeSliderDimensions.Defaults,
 ) {
+    val zeroOnePreset = rememberZeroOneQsPreset()
+    val zeroOneSpec =
+        if (zeroOnePreset != ZeroOneQsPreset.DEFAULT) rememberZeroOneCcStyleSpec(zeroOnePreset)
+        else null
     val volumeSliderState by viewModel.slider.collectAsStateWithLifecycle()
     val shapeMode = rememberSliderShapeMode()
     val thicknessMode = rememberQsSliderThickness()
-    val thumbShapeMode = rememberQsSliderThumbShape()
+    val thumbShapeMode = if (zeroOneSpec != null) 3 else rememberQsSliderThumbShape()
     val effectiveTrackHeight = qsSliderTrackHeight(thicknessMode, dimensions.trackHeight)
     val effectiveDimensions =
         dimensions.copy(
@@ -72,13 +81,31 @@ fun QsVolumeSliderRow(
             thumbHeight = qsSliderThumbHeight(thicknessMode, dimensions.thumbHeight),
             trackHeight = effectiveTrackHeight,
         )
-    val trackCornerSize = qsSliderTrackCornerSize(shapeMode).coerceAtMost(effectiveTrackHeight / 2f)
+    val trackCornerSize =
+        (zeroOneHorizontalSliderCorner(zeroOnePreset) ?: qsSliderTrackCornerSize(shapeMode))
+            .coerceAtMost(effectiveTrackHeight / 2f)
     val buttonShape = qsSliderButtonShape(shapeMode)
-    val gradient = rememberVolumeSliderGradient(isVertical = false)
+    val gradient = if (zeroOneSpec != null) null else rememberVolumeSliderGradient(isVertical = false)
     val overflowContrastSample = gradient?.mid ?: Color.Transparent
     val overflowContrast = rememberContrastColorOn(overflowContrastSample)
     val overflowIconColor =
-        if (gradient != null) overflowContrast else MaterialTheme.colorScheme.onPrimary
+        when {
+            zeroOneSpec != null -> zeroOneSpec.footerIconTint
+            gradient != null -> overflowContrast
+            else -> MaterialTheme.colorScheme.onPrimary
+        }
+    val volumeMaterialColors =
+        if (zeroOneSpec != null) {
+            SystemUISliderColors.Defaults.copy(
+                activeTrackColor = zeroOneSpec.sliderFillBg,
+                inactiveTrackColor = zeroOneSpec.sliderTrackBg,
+                thumbColor = zeroOneSpec.sliderFillBg,
+                activeTickColor = zeroOneSpec.volumeIconOnFill,
+                inactiveTickColor = zeroOneSpec.volumeIconOnTrack,
+            )
+        } else {
+            SystemUISliderColors.Defaults
+        }
 
     Row(
         modifier = modifier.fillMaxWidth(),
@@ -94,6 +121,7 @@ fun QsVolumeSliderRow(
             onValueChangeFinished = { viewModel.onValueChangeFinished() },
             onIconTapped = { viewModel.toggleMuted(volumeSliderState) },
             sliderColors = PlatformSliderDefaults.defaultPlatformSliderColors(),
+            materialSliderColors = volumeMaterialColors,
             hapticsViewModelFactory = viewModel.getSliderHapticsViewModelFactory(),
             dimensions = effectiveDimensions,
             trackCornerSize = trackCornerSize,
@@ -113,8 +141,11 @@ fun QsVolumeSliderRow(
             colors =
                 IconButtonDefaults.iconButtonColors(
                     containerColor =
-                        if (gradient != null) Color.Transparent
-                        else MaterialTheme.colorScheme.primary,
+                        when {
+                            zeroOneSpec != null -> zeroOneSpec.footerPillBg
+                            gradient != null -> Color.Transparent
+                            else -> MaterialTheme.colorScheme.primary
+                        },
                     contentColor = overflowIconColor,
                 ),
             onClick = onSettingsClicked,

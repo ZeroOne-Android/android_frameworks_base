@@ -103,6 +103,9 @@ import com.android.systemui.lifecycle.rememberViewModel
 import com.android.systemui.qs.flags.QsDetailedView
 import com.android.systemui.qs.panels.ui.compose.BounceableInfo
 import com.android.systemui.qs.panels.ui.compose.Tooltip
+import com.android.systemui.qs.panels.ui.compose.zeroone.rememberZeroOneQsPreset
+import com.android.systemui.qs.panels.ui.compose.zeroone.zeroOnePresetTileBorder
+import com.android.systemui.qs.panels.ui.compose.zeroone.zeroOnePresetTileColors
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.CommonTileDefaults.ActiveIconCornerRadius
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.CommonTileDefaults.ActiveTileCornerRadius
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.CommonTileDefaults.InactiveIconCornerRadius
@@ -238,10 +241,13 @@ fun ContentScope.Tile(
             )
         val isDualTarget = uiState.handlesToggleClick
         val interactionSource = remember { MutableInteractionSource() }
-        // ZeroOne tile style rim (glass highlight, outline, aurora); classic tiles draw badges.
+        // ZeroOne Control Center preset / tile style rim; classic tiles draw badges.
+        val zeroOnePreset = rememberZeroOneQsPreset()
         val styleBorder =
             if (classicStyle) null
-            else QSTileStyles.border(rememberQSTileStyle(), uiState.visualState)
+            else
+                zeroOnePresetTileBorder(zeroOnePreset, uiState.visualState)
+                    ?: QSTileStyles.border(rememberQSTileStyle(), uiState.visualState)
 
         // When a full circle is requested, the outer expandable container is made invisible
         // (transparent, unrounded) and a separate circular clickable is drawn centered within it.
@@ -842,6 +848,13 @@ private object TileDefaults {
 
     @Composable
     fun getColorForState(uiState: TileUiState, iconOnly: Boolean): TileColors {
+        val presetColors =
+            zeroOnePresetTileColors(
+                preset = rememberZeroOneQsPreset(),
+                visualState = uiState.visualState,
+                dualTarget = uiState.handlesToggleClick && !iconOnly,
+            )
+        if (presetColors != null) return presetColors
         val styled =
             QSTileStyles.colors(
                 style = rememberQSTileStyle(),

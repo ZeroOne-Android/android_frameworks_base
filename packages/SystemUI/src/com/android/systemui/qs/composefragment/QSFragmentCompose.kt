@@ -149,6 +149,9 @@ import com.android.systemui.qs.panels.ui.compose.QsShadeComponentsColumn
 import com.android.systemui.qs.panels.ui.compose.QuickQuickSettings
 import com.android.systemui.qs.panels.ui.compose.TileDetails
 import com.android.systemui.qs.panels.ui.compose.TileGrid
+import com.android.systemui.qs.panels.ui.compose.zeroone.ZeroOneControlCenterLayout
+import com.android.systemui.qs.panels.ui.compose.zeroone.ZeroOneQsPreset
+import com.android.systemui.qs.panels.ui.compose.zeroone.rememberZeroOneQsPreset
 import com.android.systemui.qs.panels.ui.model.QsShadeComponent
 import com.android.systemui.qs.shared.ui.QuickSettings.Elements
 import com.android.systemui.qs.ui.composable.QsVolumeSliderRow
@@ -1012,18 +1015,40 @@ constructor(
                                         end = qsHorizontalMargin(),
                                     )
                         ) {
-                            QuickSettingsLayout(
-                                brightness = {
-                                    if (viewModel.isBrightnessSliderVisible) {
-                                        BrightnessSlider()
-                                    }
-                                },
-                                volume = VolumeSlider,
-                                tiles = TileGrid,
-                                media = Media,
-                                mediaInRow = viewModel.qsMediaInRow,
-                                components = containerViewModel.shadeComponents,
-                            )
+                            val zeroOnePreset = rememberZeroOneQsPreset()
+                            if (zeroOnePreset != ZeroOneQsPreset.DEFAULT && !viewModel.qsMediaInRow) {
+                                ZeroOneControlCenterLayout(
+                                    preset = zeroOnePreset,
+                                    containerViewModel = containerViewModel,
+                                    volumeSliderViewModel = volumeSliderViewModel,
+                                    showMedia = viewModel.qsMediaVisible,
+                                    media = Media,
+                                    onVolumeSettingsClicked = {
+                                        containerViewModel.detailsViewModel
+                                            .onVolumeSettingsButtonClicked(
+                                                containerViewModel
+                                                    .audioDetailsViewModelFactory
+                                                    .create()
+                                            )
+                                    },
+                                    listening = isListening,
+                                    useSharedElements = true,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            } else {
+                                QuickSettingsLayout(
+                                    brightness = {
+                                        if (viewModel.isBrightnessSliderVisible) {
+                                            BrightnessSlider()
+                                        }
+                                    },
+                                    volume = VolumeSlider,
+                                    tiles = TileGrid,
+                                    media = Media,
+                                    mediaInRow = viewModel.qsMediaInRow,
+                                    components = containerViewModel.shadeComponents,
+                                )
+                            }
                         }
                         }
                     }

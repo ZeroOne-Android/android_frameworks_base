@@ -94,6 +94,9 @@ import com.android.systemui.qs.panels.ui.compose.QsShadeComponentsColumn
 import com.android.systemui.qs.panels.ui.compose.TileDetails
 import com.android.systemui.qs.panels.ui.compose.TileGrid
 import com.android.systemui.qs.panels.ui.compose.toolbar.Toolbar
+import com.android.systemui.qs.panels.ui.compose.zeroone.ZeroOneControlCenterLayout
+import com.android.systemui.qs.panels.ui.compose.zeroone.ZeroOneQsPreset
+import com.android.systemui.qs.panels.ui.compose.zeroone.rememberZeroOneQsPreset
 import com.android.systemui.qs.panels.ui.model.QsShadeComponent
 import com.android.systemui.qs.panels.ui.viewmodel.DetailsViewModel
 import com.android.systemui.qs.panels.ui.viewmodel.toolbar.ToolbarViewModel
@@ -447,6 +450,35 @@ private fun ContentScope.QuickSettingsLayout(
         }
 
         Column(modifier = Modifier.fillMaxWidth().verticalScroll(scrollState)) {
+            val zeroOnePreset = rememberZeroOneQsPreset()
+            if (zeroOnePreset != ZeroOneQsPreset.DEFAULT) {
+                ZeroOneControlCenterLayout(
+                    preset = zeroOnePreset,
+                    containerViewModel = qsContainerViewModel,
+                    volumeSliderViewModel = volumeSliderViewModel,
+                    showMedia = qsContainerViewModel.showMedia,
+                    media = {
+                        if (qsContainerViewModel.showMedia) {
+                            Media(
+                                viewModelFactory = qsContainerViewModel.mediaViewModelFactory,
+                                presentationStyle = MediaPresentationStyle.Compact,
+                                behavior = QuickSettingsContainerViewModel.mediaUiBehavior,
+                                onDismissed = qsContainerViewModel::onMediaSwipeToDismiss,
+                                modifier = Modifier.dualShadeControlGesture(),
+                                location = Media.Location.QS,
+                                headerGestureModifier = { Modifier.dualShadeControlGesture() },
+                            )
+                        }
+                    },
+                    onVolumeSettingsClicked = {
+                        qsContainerViewModel.detailsViewModel.onVolumeSettingsButtonClicked(
+                            audioDetailsViewModelFactory.create()
+                        )
+                    },
+                    useSharedElements = false,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            } else {
             val shadeComponents =
                 qsContainerViewModel.shadeComponents.filter { component ->
                     when (component) {
@@ -539,6 +571,7 @@ private fun ContentScope.QuickSettingsLayout(
                 horizontalArrangement = spacedBy(QuickSettingsShade.Dimensions.HorizontalPadding),
                 modifier = Modifier.fillMaxWidth(),
             )
+            }
 
             val buildNumberViewModel =
                 rememberViewModel("QuickSettingsShadeOverlay.BuildNumber") {

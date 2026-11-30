@@ -124,6 +124,10 @@ import com.android.systemui.haptics.slider.SliderHapticFeedbackConfig
 import com.android.systemui.haptics.slider.compose.ui.SliderHapticsViewModel
 import com.android.systemui.lifecycle.rememberViewModel
 import com.android.systemui.qs.ui.compose.borderOnFocus
+import com.android.systemui.qs.panels.ui.compose.zeroone.ZeroOneQsPreset
+import com.android.systemui.qs.panels.ui.compose.zeroone.rememberZeroOneCcStyleSpec
+import com.android.systemui.qs.panels.ui.compose.zeroone.rememberZeroOneQsPreset
+import com.android.systemui.qs.panels.ui.compose.zeroone.zeroOneHorizontalSliderCorner
 import com.android.systemui.qs.ui.compose.qsGradientBrush
 import com.android.systemui.qs.ui.compose.qsGradientMidColor
 import com.android.systemui.qs.ui.compose.rememberContrastColorOn
@@ -162,16 +166,22 @@ fun BrightnessSlider(
     val hapticsEnabled =
         rememberSystemIntSetting(Settings.System.QS_BRIGHTNESS_SLIDER_HAPTIC, 1) != 0
 
+    val zeroOnePreset = rememberZeroOneQsPreset()
+    val zeroOneSpec =
+        if (zeroOnePreset != ZeroOneQsPreset.DEFAULT) rememberZeroOneCcStyleSpec(zeroOnePreset)
+        else null
     val shapeMode = rememberSliderShapeMode()
     val thicknessMode = rememberQsSliderThickness()
-    val thumbShapeMode = rememberQsSliderThumbShape()
+    val thumbShapeMode =
+        if (zeroOneSpec != null) 3 else rememberQsSliderThumbShape()
     val effectiveTrackHeight = qsSliderTrackHeight(thicknessMode, dimensions.trackHeight)
     val effectiveThumbHeight = qsSliderThumbHeight(thicknessMode, dimensions.thumbHeight)
     val effectiveIconDp = qsSliderIconSize(thicknessMode, dimensions.iconSize.width)
     val effectiveIconSize = DpSize(effectiveIconDp, effectiveIconDp)
     val thumbGap = qsSliderThumbGap(thumbShapeMode)
     val trackCornerDp: Dp =
-        qsSliderTrackCornerSize(shapeMode).coerceAtMost(effectiveTrackHeight / 2f)
+        (zeroOneHorizontalSliderCorner(zeroOnePreset) ?: qsSliderTrackCornerSize(shapeMode))
+            .coerceAtMost(effectiveTrackHeight / 2f)
 
     var value by remember(gammaValue) { mutableIntStateOf(gammaValue) }
     val animatedValue by
@@ -196,21 +206,29 @@ fun BrightnessSlider(
         } else {
             null
         }
-    val gradient = brightnessGradient()
+    val gradient = if (zeroOneSpec != null) null else brightnessGradient()
     val gradientBrush = gradient?.brush
     val gradientTickSample = gradient?.mid ?: Color.Transparent
     val gradientTickColor = rememberContrastColorOn(gradientTickSample)
     val colors =
-        if (gradientBrush != null) {
-            SystemUISliderColors.Defaults.copy(
-                activeTrackColor = Color.Transparent,
-                inactiveTrackColor = Color.Transparent,
-                thumbColor = gradient.endColor,
-                disabledThumbColor = gradient.endColor.copy(alpha = 0.38f),
-                activeTickColor = gradientTickColor,
-            )
-        } else {
-            SystemUISliderColors.Defaults
+        when {
+            zeroOneSpec != null ->
+                SystemUISliderColors.Defaults.copy(
+                    activeTrackColor = zeroOneSpec.sliderFillBg,
+                    inactiveTrackColor = zeroOneSpec.sliderTrackBg,
+                    thumbColor = zeroOneSpec.sliderFillBg,
+                    activeTickColor = zeroOneSpec.brightnessIconOnFill,
+                    inactiveTickColor = zeroOneSpec.brightnessIconOnTrack,
+                )
+            gradientBrush != null ->
+                SystemUISliderColors.Defaults.copy(
+                    activeTrackColor = Color.Transparent,
+                    inactiveTrackColor = Color.Transparent,
+                    thumbColor = gradient.endColor,
+                    disabledThumbColor = gradient.endColor.copy(alpha = 0.38f),
+                    activeTickColor = gradientTickColor,
+                )
+            else -> SystemUISliderColors.Defaults
         }
 
     // The value state is recreated every time gammaValue changes, so we recreate this derivedState

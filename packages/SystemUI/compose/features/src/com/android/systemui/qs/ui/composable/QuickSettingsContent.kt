@@ -42,6 +42,9 @@ import com.android.systemui.media.remedia.ui.compose.MediaPresentationStyle
 import com.android.systemui.qs.composefragment.ui.GridAnchor
 import com.android.systemui.qs.panels.ui.compose.QsShadeComponentsColumn
 import com.android.systemui.qs.panels.ui.compose.TileGrid
+import com.android.systemui.qs.panels.ui.compose.zeroone.ZeroOneControlCenterLayout
+import com.android.systemui.qs.panels.ui.compose.zeroone.ZeroOneQsPreset
+import com.android.systemui.qs.panels.ui.compose.zeroone.rememberZeroOneQsPreset
 import com.android.systemui.qs.panels.ui.model.QsShadeComponent
 import com.android.systemui.qs.shared.ui.QuickSettings.Elements
 import com.android.systemui.qs.ui.viewmodel.QuickSettingsContainerViewModel
@@ -56,6 +59,47 @@ fun ContentScope.QuickSettingsContent(
     mediaSquishiness: () -> Float = { 1f },
 ) {
     val volumeSliderViewModel = rememberQsVolumeSliderViewModel(viewModel)
+    val zeroOnePreset = rememberZeroOneQsPreset()
+    if (zeroOnePreset != ZeroOneQsPreset.DEFAULT && !mediaInRow) {
+        var listening by remember { mutableStateOf(false) }
+        LifecycleStartEffect(Unit) {
+            listening = true
+            onStopOrDispose { listening = false }
+        }
+        ZeroOneControlCenterLayout(
+            preset = zeroOnePreset,
+            containerViewModel = viewModel,
+            volumeSliderViewModel = volumeSliderViewModel,
+            showMedia = viewModel.showMedia,
+            media = {
+                if (isAlwaysComposedContentVisible() && viewModel.showMedia) {
+                    Element(key = Media.Elements.MediaCarousel, modifier = Modifier) {
+                        Media(
+                            viewModelFactory = viewModel.mediaViewModelFactory,
+                            presentationStyle = MediaPresentationStyle.Compact,
+                            behavior = QuickSettingsContainerViewModel.mediaUiBehavior,
+                            onDismissed = viewModel::onMediaSwipeToDismiss,
+                            mediaSquishiness = mediaSquishiness,
+                            location = Media.Location.QS,
+                        )
+                    }
+                }
+            },
+            onVolumeSettingsClicked = {
+                viewModel.detailsViewModel.onVolumeSettingsButtonClicked(
+                    viewModel.audioDetailsViewModelFactory.create()
+                )
+            },
+            listening = { listening },
+            useSharedElements = true,
+            modifier =
+                modifier
+                    .element(Elements.QuickSettingsContent)
+                    .padding(horizontal = dimensionResource(id = R.dimen.qs_horizontal_margin))
+                    .sysuiResTag("quick_settings_panel"),
+        )
+        return
+    }
     QuickSettingsPanelLayout(
         brightness =
             @Composable {
